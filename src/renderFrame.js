@@ -12,6 +12,8 @@ import { drawDemo3DScene } from './scenes/demo3d.js';
 import { drawBiogasDemo } from './scenes/demoBiogas.js';
 import { drawEngineWarmupScene } from './scenes/engineWarmup.js';
 import { ENGINE_WARMUP_SUBTITLES } from './scenes/engineWarmupSubtitles.js';
+import { drawEvCarScene } from './scenes/evCar.js';
+import { EV_CAR_SUBTITLES } from './scenes/evCarSubtitles.js';
 import { drawFetusBreatheScene } from './scenes/fetusBreathe.js';
 import { FETUS_BREATHE_SUBTITLES } from './scenes/fetusBreatheSubtitles.js';
 import { drawFoodLoopScene } from './scenes/foodLoop.js';
@@ -22,8 +24,12 @@ import { drawJavanRhinoScene } from './scenes/javanRhino.js';
 import { JAVAN_RHINO_SUBTITLES } from './scenes/javanRhinoSubtitles.js';
 import { drawSpicyBodyScene } from './scenes/spicyBody.js';
 import { SPICY_BODY_SUBTITLES } from './scenes/spicyBodySubtitles.js';
+import { drawTilePoppingScene } from './scenes/tilePopping.js';
+import { TILE_POPPING_SUBTITLES } from './scenes/tilePoppingSubtitles.js';
 import { drawWallPeelingScene } from './scenes/wallPeeling.js';
 import { WALL_PEELING_SUBTITLES } from './scenes/wallPeelingSubtitles.js';
+import { drawWaterFilterScene } from './scenes/waterFilter.js';
+import { WATER_FILTER_SUBTITLES } from './scenes/waterFilterSubtitles.js';
 import { drawWaterJourneyScene } from './scenes/waterJourney.js';
 import { WATER_JOURNEY_SUBTITLES } from './scenes/waterJourneySubtitles.js';
 import { drawLateDinnerScene } from './scenes/lateDinner.js';
@@ -31,6 +37,18 @@ import { LATE_DINNER_SUBTITLES } from './scenes/lateDinnerSubtitles.js';
 import { DEMO_SUBTITLES } from './scenes/subtitles.js';
 
 const SCENES = {
+  evCar: {
+    draw: drawEvCarScene,
+    subtitles: EV_CAR_SUBTITLES,
+  },
+  tilePopping: {
+    draw: drawTilePoppingScene,
+    subtitles: TILE_POPPING_SUBTITLES,
+  },
+  waterFilter: {
+    draw: drawWaterFilterScene,
+    subtitles: WATER_FILTER_SUBTITLES,
+  },
   antMystery: {
     draw: drawAntMysteryScene,
     subtitles: ANT_MYSTERY_SUBTITLES,

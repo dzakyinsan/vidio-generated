@@ -1,0 +1,1901 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixar-Style 3D: Jangan Abaikan Tanda Heat Stroke Saat Berolahraga (Three.js)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #070b14;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 20px;
+    }
+    .stage {
+      position: relative;
+      height: 90vh;
+      aspect-ratio: 9 / 16;
+      background: #000;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      border: 1px solid #1e293b;
+    }
+    #compositeCanvas { width: 100%; height: 100%; display: block; }
+    .panel {
+      width: 360px;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    h1 { font-size: 18px; font-weight: 800; line-height: 1.3; }
+    .badge {
+      display: inline-block;
+      background: #ef4444;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 99px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .meta { font-size: 13px; color: #94a3b8; line-height: 1.45; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      text-align: center;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #1f2937; color: #e2e8f0; }
+    button.secondary:hover { background: #374151; }
+    button.export { background: #16a34a; flex: 1; }
+    button.export:hover { background: #15803d; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .markers { display: flex; flex-direction: column; gap: 6px; }
+    .markers button { text-align: left; background: #1e293b; font-weight: 500; padding: 7px 11px; }
+    .markers button:hover { background: #334155; }
+    input[type="range"] { width: 100%; accent-color: #ef4444; }
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .status-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #7dd3fc;
+    }
+    select.scene3d-select {
+      width: 100%;
+      background: #0b1120;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="compositeCanvas" width="1080" height="1920"></canvas>
+  </div>
+
+  <div class="panel">
+    <div>
+      <h1>Jangan Abaikan Tanda Heat Stroke Saat Berolahraga <span class="badge">PIXAR 3D</span></h1>
+      <p class="meta">Pemeran: Obing. Alur: hook → lari siang bolong, botol tertinggal → tanda awal (heat exhaustion) → sempoyongan, linglung, ambruk (heat stroke) → di dalam tubuh: otot = panas, keringat menguap, udara lembap & dehidrasi, suhu &gt; 40°C, organ rusak → pertolongan pertama (119/112, teduh, dinginkan, minum bila sadar) → pencegahan.</p>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn">Pause</button>
+      <button id="restartBtn" class="secondary">Restart</button>
+      <button id="audioBtn" class="secondary">🔊 Suara: Klik Play/Restart</button>
+    </div>
+
+    <div>
+      <div class="time-row"><span>🎧 Efek suara (langkah, napas, detak jantung...)</span><span id="sfxVolLabel">65%</span></div>
+      <input id="sfxVol" type="range" min="0" max="100" step="1" value="65" />
+    </div>
+
+    <div>
+      <input id="scrubber" type="range" min="0" max="80" step="0.01" value="0" />
+      <div class="time-row">
+        <span id="timeLabel">0.00s / 80.0s</span>
+        <span id="actLabel">00 / Hook</span>
+      </div>
+    </div>
+
+    <div class="markers">
+      <button data-t="0">00 / Hook (0s)</button>
+      <button data-t="4.8">01 / Obing Lari Siang Bolong (4.8s)</button>
+      <button data-t="12">02 / Tanda Awal: Heat Exhaustion (12s)</button>
+      <button data-t="19">03 / Sempoyongan → Heat Stroke (19s)</button>
+      <button data-t="29.6">04 / Di Dalam Tubuh (29.6s)</button>
+      <button data-t="53.4">05 / Pertolongan Pertama (53.4s)</button>
+      <button data-t="68.2">06 / Pencegahan & Penutup (68.2s)</button>
+    </div>
+
+    <div class="controls">
+      <button id="recordBtn" class="export">Rekam & Download Video 3D (80s)</button>
+    </div>
+    <div class="status-box" id="statusBox">
+      Memuat voiceover (voiceover-heat-stroke.mp3)... Klik stage/Restart untuk dengar audio.
+    </div>
+
+    <div>
+      <p class="meta" style="margin-bottom: 6px;">Konten 3D (Three.js):</p>
+      <select class="scene3d-select" onchange="if (this.value) window.location.href = this.value;">
+        <option value="/preview/heatstroke3d.html" selected>🥵 3D Heat Stroke Saat Olahraga</option>
+        <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi Bertumpuk</option>
+        <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+        <option value="/preview/ev3d.html">🚗 3D Mobil Listrik (Pixar EV)</option>
+        <option value="/preview/tile3d.html">🏠 3D Lantai Kamar Popping</option>
+        <option value="/preview/road3d.html">🛣️ 3D Jalan Aspal Berlubang</option>
+        <option value="/studio3d">✨ Studio 3D Mesin</option>
+        <option value="/2d">🎬 Studio 2D &amp; Export MP4</option>
+      </select>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { HEAT_STROKE_SUBTITLES } from '/src/scenes/heatStrokeSubtitles.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, easeOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress } from '/src/engine/recordProgress.js';
+
+    const W = 1080;
+    const H = 1920;
+    const DURATION = 80;
+    const LAB_X = 120; // "di dalam tubuh" diletakkan jauh dari lapangan
+    const L = LAB_X;
+
+    const statusBox = document.getElementById('statusBox');
+    const voAudio = new Audio('/assets/audio/voiceover-heat-stroke.mp3');
+    voAudio.preload = 'auto';
+    let voAvailable = true;
+    voAudio.addEventListener('error', () => {
+      voAvailable = false;
+      statusBox.textContent = 'Voiceover belum ada: buat dari assets/audio/heat-stroke-voiceover-script.txt lalu simpan sebagai assets/audio/voiceover-heat-stroke.mp3. Preview & rekam tetap jalan dengan efek suara.';
+    });
+    voAudio.addEventListener('canplaythrough', () => {
+      statusBox.textContent = 'Siap! Voiceover terpasang (voiceover-heat-stroke.mp3). Klik stage/Restart untuk dengar audio.';
+    }, { once: true });
+
+    const sfxState = {};
+
+    // =========================================================================
+    // 1. RENDERER, SCENE, KAMERA, CAHAYA
+    // =========================================================================
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = W;
+    glCanvas.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const compCanvas = document.getElementById('compositeCanvas');
+    const compCtx = compCanvas.getContext('2d');
+    const wmLightImg = new Image();
+    wmLightImg.src = '/assets/images/watermark-light.png';
+    const wmDarkImg = new Image();
+    wmDarkImg.src = '/assets/images/watermark-dark.png';
+
+    const scene = new THREE.Scene();
+    const bgNoon = new THREE.Color(0xa9d4f2);
+    const bgEvening = new THREE.Color(0xf6b27a);
+    const bgLab = new THREE.Color(0x0a1020);
+    scene.background = bgNoon.clone();
+    scene.fog = new THREE.Fog(0xe9e2cf, 30, 95);
+    const camera = new THREE.PerspectiveCamera(48, W / H, 0.05, 220);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+
+    const hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x5a6b3a, 1.15);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xfff1d0, 2.8);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    Object.assign(sunLight.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 60 });
+    sunLight.shadow.bias = -0.0006;
+    scene.add(sunLight, sunLight.target);
+    const labLight = new THREE.PointLight(0x93c5fd, 0, 14, 1.2);
+    labLight.position.set(L + 2, 4, 5);
+    scene.add(labLight);
+
+    const mat = (color, roughness = 0.6, metalness = 0, extra = {}) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+
+    function makeCanvasTexture(w, h, draw, repeat = null) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeat[0], repeat[1]);
+      }
+      return tex;
+    }
+    let seed = 31;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+    // =========================================================================
+    // 2. GERAK OBING (jarak tempuh deterministik dari waktu)
+    // =========================================================================
+    const RUN_START = 4.8;
+    const COLLAPSE_T = 26.4;
+    const X0 = -20;
+    function runSpeed(t) {
+      if (t < RUN_START || t >= COLLAPSE_T) return 0;
+      if (t < 12) return 3.0;
+      if (t < 19) return lerp(3.0, 1.6, (t - 12) / 7);
+      return lerp(1.6, 0.5, (t - 19) / 7.4);
+    }
+    function integrate(fn, a, b, step = 0.05) {
+      let d = 0;
+      for (let x = a; x < b; x += step) d += fn(x) * Math.min(step, b - x);
+      return d;
+    }
+    const runDist = (t) => integrate(runSpeed, RUN_START, Math.min(t, COLLAPSE_T));
+    const XC = X0 + runDist(COLLAPSE_T); // titik Obing ambruk
+    const SHADE = v3(XC + 1.0, 0.3, -1.6); // tempat teduh di bawah pohon
+    // Lari sore (pencegahan)
+    const EVE_START = 68.2;
+    const XE0 = XC - 16;
+    const eveSpeed = (t) => (t < EVE_START ? 0 : t < 75.8 ? 2.3 : Math.max(0, lerp(2.3, 0, (t - 75.8) / 0.8)));
+    const eveDist = (t) => integrate(eveSpeed, EVE_START, Math.min(t, 77));
+
+    // =========================================================================
+    // 3. LAPANGAN & TAMAN
+    // =========================================================================
+    const park = new THREE.Group();
+    scene.add(park);
+    const grassTex = makeCanvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#6fae4f';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = Math.random() < 0.5 ? '#64a145' : '#7cbb5a';
+        g.fillRect(Math.random() * w, Math.random() * h, 2, 5);
+      }
+    }, [40, 30]);
+    const grassMat = mat(0xffffff, 0.95, 0, { map: grassTex });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 160), grassMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -20);
+    ground.receiveShadow = true;
+    park.add(ground);
+    // Lintasan lari merah bata + garis lajur putih
+    const trackMat = mat(0xb8553a, 0.9);
+    const trackStrip = new THREE.Mesh(new THREE.BoxGeometry(200, 0.03, 2.4), trackMat);
+    trackStrip.position.set(0, 0.015, 0);
+    trackStrip.receiveShadow = true;
+    park.add(trackStrip);
+    for (const lz of [-1.2, -0.4, 0.4, 1.2]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(200, 0.035, 0.05), mat(0xf8fafc, 0.6));
+      line.position.set(0, 0.018, lz);
+      park.add(line);
+    }
+    const curbMat = mat(0xe5e7eb, 0.7);
+    for (const cz of [-1.3, 1.3]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(200, 0.08, 0.1), curbMat);
+      curb.position.set(0, 0.04, cz);
+      park.add(curb);
+    }
+    // Pepohonan (satu pohon besar untuk tempat teduh)
+    const trunkMat = mat(0x7a4a24, 0.9);
+    const leafMats = [0x2f7d32, 0x3a8f3c, 0x276b2b].map((c) => mat(c, 0.85));
+    function makeTree(scale = 1) {
+      const t = new THREE.Group();
+      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 2.2, 10), trunkMat);
+      tr.position.y = 1.1;
+      tr.castShadow = true;
+      t.add(tr);
+      for (const [ox, oy, oz, r] of [[0, 2.8, 0, 1.4], [0.8, 2.5, 0.3, 1.0], [-0.8, 2.6, -0.2, 1.05], [0.2, 3.4, -0.3, 0.9]]) {
+        const c = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), leafMats[Math.floor(rnd() * 3)]);
+        c.position.set(ox, oy, oz);
+        c.castShadow = true;
+        t.add(c);
+      }
+      t.scale.setScalar(scale);
+      return t;
+    }
+    for (let i = 0; i < 16; i++) {
+      const x = X0 - 30 + i * 9 + rnd() * 3;
+      if (Math.abs(x - (XC + 1.6)) < 4) continue;
+      const tr = makeTree(0.8 + rnd() * 0.4);
+      tr.position.set(x, 0, -6 - rnd() * 5);
+      park.add(tr);
+    }
+    const shadeTree = makeTree(1.35);
+    shadeTree.position.set(XC + 1.6, 0, -4.0);
+    park.add(shadeTree);
+    // Gedung & bukit jauh
+    for (let i = 0; i < 12; i++) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(4 + rnd() * 4, 4 + rnd() * 10, 4), mat([0xcbd5e1, 0xe2e8f0, 0xbfdbfe, 0xfde68a][i % 4], 0.8));
+      b.position.set(X0 - 40 + i * 12, b.geometry.parameters.height / 2, -38 - rnd() * 8);
+      park.add(b);
+    }
+    // Bangku + botol minum yang tertinggal
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.45), mat(0x8b5a2b, 0.8));
+    seat.position.y = 0.45;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.05), mat(0x8b5a2b, 0.8));
+    back.position.set(0, 0.72, -0.2);
+    bench.add(seat, back);
+    for (const lx of [-0.7, 0.7]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.4), mat(0x334155, 0.5, 0.5));
+      leg.position.set(lx, 0.225, 0);
+      bench.add(leg);
+    }
+    bench.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    bench.position.set(X0 + 1.0, 0, -2.2);
+    park.add(bench);
+    function makeBottle() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 16), new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.1, transparent: true, opacity: 0.7 }));
+      body.position.y = 0.11;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 12), mat(0x1d4ed8, 0.4));
+      cap.position.y = 0.24;
+      g.add(body, cap);
+      return g;
+    }
+    const benchBottle = makeBottle();
+    benchBottle.position.set(X0 + 1.4, 0.48, -2.15);
+    park.add(benchBottle);
+    // Papan suhu
+    const tempSignTex = makeCanvasTexture(256, 160, (g, w, h) => {
+      g.fillStyle = '#111827';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f87171';
+      g.font = '900 86px Arial';
+      g.textAlign = 'center';
+      g.fillText('35°C', w / 2, 105);
+      g.fillStyle = '#fbbf24';
+      g.font = '700 30px Arial';
+      g.fillText('12:00', w / 2, 146);
+    });
+    const sign = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 8), mat(0x64748b, 0.4, 0.6));
+    pole.position.y = 1.1;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.56, 0.05), [mat(0x334155), mat(0x334155), mat(0x334155), mat(0x334155), new THREE.MeshBasicMaterial({ map: tempSignTex }), mat(0x334155)]);
+    board.position.y = 2.25;
+    sign.add(pole, board);
+    sign.position.set(X0 + 9, 0, -2.0);
+    park.add(sign);
+    // Matahari
+    const sunTex = makeCanvasTexture(256, 256, (g, w) => {
+      const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,255,240,1)');
+      gr.addColorStop(0.25, 'rgba(255,240,180,0.95)');
+      gr.addColorStop(0.5, 'rgba(255,210,120,0.35)');
+      gr.addColorStop(1, 'rgba(255,200,100,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, w);
+    });
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    sunSprite.scale.set(30, 30, 1);
+    park.add(sunSprite);
+
+    // =========================================================================
+    // 4. KARAKTER (Obing & teman penolong)
+    // =========================================================================
+    function makePerson(opt) {
+      const g = new THREE.Group();
+      g.rotation.order = 'YXZ';
+      const skin = new THREE.MeshPhysicalMaterial({ color: 0xf2c299, roughness: 0.55, clearcoat: 0.08 });
+      const shirt = mat(opt.shirt, 0.75);
+      const pants = mat(opt.pants, 0.85);
+      const shoe = mat(opt.shoe, 0.45);
+      const legs = [];
+      for (const side of [-1, 1]) {
+        const pv = new THREE.Group();
+        pv.position.set(0.14 * side, 0.74, 0);
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.2, 8, 12), pants);
+        thigh.position.y = -0.16;
+        const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.3, 8, 12), opt.bareLegs ? skin : pants);
+        shin.position.y = -0.44;
+        const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.16, 8, 12), shoe);
+        sh.rotation.x = Math.PI / 2;
+        sh.position.set(0, -0.66, 0.06);
+        pv.add(thigh, shin, sh);
+        pv.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        g.add(pv);
+        legs.push(pv);
+      }
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), shirt);
+      torso.position.y = 1.02;
+      torso.castShadow = true;
+      g.add(torso);
+      let jacket = null;
+      if (opt.jacket) {
+        jacket = new THREE.Group();
+        const jb = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.38, 10, 16), mat(opt.jacket, 0.8));
+        jb.position.y = 1.02;
+        jb.castShadow = true;
+        const zip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.5, 0.02), mat(0xe2e8f0, 0.4, 0.6));
+        zip.position.set(0, 1.02, 0.29);
+        jacket.add(jb, zip);
+        g.add(jacket);
+      }
+      const arms = [];
+      const sleeves = [];
+      for (const side of [1, -1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(0.32 * side, 1.24, 0);
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.36, 8, 12), opt.bareArms ? skin : shirt);
+        arm.position.set(0.04 * side, -0.22, 0.04);
+        arm.castShadow = true;
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 12), skin);
+        hand.position.set(0.05 * side, -0.44, 0.06);
+        pivot.add(arm, hand);
+        if (opt.jacket) {
+          const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.36, 8, 12), mat(opt.jacket, 0.8));
+          sl.position.copy(arm.position);
+          pivot.add(sl);
+          sleeves.push(sl);
+        }
+        g.add(pivot);
+        arms.push({ pivot, hand });
+      }
+      const head = new THREE.Group();
+      head.position.set(0, 1.65, 0);
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 22), skin);
+      cranium.castShadow = true;
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), mat(0xe0a07a, 0.55));
+      nose.position.set(0, -0.03, 0.31);
+      head.add(cranium, nose);
+      const brows = [];
+      const eyes = [];
+      for (const ex of [-0.11, 0.11]) {
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 14), mat(0xffffff, 0.1));
+        sclera.scale.set(0.95, 1.15, 0.55);
+        sclera.position.set(ex, 0.03, 0.27);
+        const iris = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 12), mat(0x3b2412, 0.2));
+        iris.position.set(ex, 0.03, 0.305);
+        const lid = new THREE.Mesh(new THREE.SphereGeometry(0.078, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), skin);
+        lid.scale.set(0.97, 1.17, 0.6);
+        lid.position.set(ex, 0.03, 0.27);
+        lid.visible = false;
+        const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 6, 8), mat(0x1c1917, 0.6));
+        brow.rotation.z = Math.PI / 2;
+        brow.position.set(ex, 0.145, 0.295);
+        head.add(sclera, iris, lid, brow);
+        brows.push(brow);
+        eyes.push({ iris, lid });
+      }
+      const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.013, 8, 16, Math.PI), mat(0x7f1d1d, 0.5));
+      smile.rotation.z = Math.PI;
+      smile.position.set(0, -0.11, 0.29);
+      const mouthO = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), mat(0x450a0a, 0.5));
+      mouthO.scale.set(1.0, 1.25, 0.4);
+      mouthO.position.set(0, -0.13, 0.29);
+      head.add(smile, mouthO);
+      const hairMat = mat(opt.hair ?? 0x1e1b18, 0.72);
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.335, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+      hairCap.position.set(0, 0.03, -0.02);
+      head.add(hairCap);
+      if (opt.headband) {
+        const hb = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 8, 32), mat(opt.headband, 0.6));
+        hb.rotation.x = Math.PI / 2 - 0.12;
+        hb.position.y = 0.14;
+        head.add(hb);
+      } else {
+        const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), hairMat);
+        tuft.position.set(-0.06, 0.26, 0.17);
+        head.add(tuft);
+      }
+      if (opt.cap) {
+        const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.34, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(opt.cap, 0.6));
+        capTop.position.y = 0.04;
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 20, 1, false, -Math.PI / 2, Math.PI), mat(opt.cap, 0.6));
+        brim.position.set(0, 0.06, 0.3);
+        head.add(capTop, brim);
+      }
+      g.add(head);
+      return { group: g, legs, arms, head, brows, eyes, smile, mouthO, skin, jacket, sleeves };
+    }
+
+    const obing = makePerson({ shirt: 0x14b8a6, pants: 0x111827, shoe: 0xf97316, jacket: 0x1e3a8a, headband: 0xef4444, bareLegs: true, bareArms: true });
+    park.add(obing.group);
+    const helper = makePerson({ shirt: 0xef4444, pants: 0x334155, shoe: 0xf8fafc, cap: 0x1f2937, hair: 0x3f2a1d });
+    park.add(helper.group);
+    // Kompres es (anak dari tubuh Obing): leher, ketiak kiri-kanan, lipatan paha
+    const iceMat = new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, roughness: 0.15, emissive: 0x38bdf8, emissiveIntensity: 0.35, transparent: true, opacity: 0.92 });
+    const ICE_LOCAL = { leher: v3(0, 1.4, 0.16), ketiakKa: v3(0.3, 1.12, 0.14), ketiakKi: v3(-0.3, 1.12, 0.14), paha: v3(0, 0.72, 0.2) };
+    const icePacks = Object.values(ICE_LOCAL).map((p) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.07), iceMat);
+      m.position.copy(p);
+      obing.group.add(m);
+      return m;
+    });
+
+    const helperPhone = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.012), mat(0x111827, 0.3));
+    park.add(helperPhone);
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.26, 18, 1, true), mat(0x2563eb, 0.5, 0, { side: THREE.DoubleSide }));
+    park.add(bucket);
+    const handBottle = makeBottle();
+    park.add(handBottle);
+    const obingBottle = makeBottle();
+    park.add(obingBottle);
+
+    // =========================================================================
+    // 5. PARTIKEL (keringat, bintang pusing, uap panas, siraman air)
+    // =========================================================================
+    const glowTex = makeCanvasTexture(128, 128, (g, w) => {
+      const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, w);
+    });
+    const dropTex = makeCanvasTexture(64, 96, (g, w, h) => {
+      g.fillStyle = 'rgba(186,230,253,0.95)';
+      g.beginPath();
+      g.moveTo(w / 2, 4);
+      g.quadraticCurveTo(w - 4, h * 0.6, w / 2, h - 4);
+      g.quadraticCurveTo(4, h * 0.6, w / 2, 4);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      g.beginPath();
+      g.arc(w * 0.4, h * 0.62, 6, 0, Math.PI * 2);
+      g.fill();
+    });
+    const starTex = makeCanvasTexture(64, 64, (g, w) => {
+      g.fillStyle = '#facc15';
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 12 : 30;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        g.lineTo(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+    });
+    function makeSprites(count, parent, tex, additive = false) {
+      const group = new THREE.Group();
+      const parts = [];
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
+        const s = new THREE.Sprite(m);
+        group.add(s);
+        parts.push({ s, m, ph: rnd(), a: rnd() * Math.PI * 2, r: rnd(), k: 0.7 + rnd() * 0.6 });
+      }
+      parent.add(group);
+      return { group, parts };
+    }
+    const sweat = makeSprites(16, park, dropTex);
+    const stars = makeSprites(4, park, starTex);
+    const heatWaves = makeSprites(16, park, glowTex, true);
+    const splash = makeSprites(40, park, dropTex);
+
+    // =========================================================================
+    // 6. "DI DALAM TUBUH": tubuh kaca transparan + organ + termometer
+    // =========================================================================
+    const lab = new THREE.Group();
+    lab.position.set(L, 0, 0);
+    scene.add(lab);
+    const gridTex = makeCanvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#0f172a';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(248,113,113,0.3)';
+      g.lineWidth = 2;
+      for (let i = 0; i <= 8; i++) {
+        g.beginPath(); g.moveTo(0, (i * h) / 8); g.lineTo(w, (i * h) / 8); g.stroke();
+        g.beginPath(); g.moveTo((i * w) / 8, 0); g.lineTo((i * w) / 8, h); g.stroke();
+      }
+    }, [6, 6]);
+    const labFloor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), mat(0xffffff, 0.8, 0, { map: gridTex }));
+    labFloor.rotation.x = -Math.PI / 2;
+    lab.add(labFloor);
+    const BODY_S = 2.2;
+    const body = new THREE.Group();
+    body.scale.setScalar(BODY_S);
+    lab.add(body);
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.2, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, emissive: 0x000000 });
+    const glassParts = [
+      [new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), [0, 1.02, 0], [0, 0, 0]],
+      [new THREE.SphereGeometry(0.32, 24, 18), [0, 1.65, 0], [0, 0, 0]],
+      [new THREE.CapsuleGeometry(0.07, 0.38, 8, 12), [0.37, 1.02, 0.02], [0, 0, 0.12]],
+      [new THREE.CapsuleGeometry(0.07, 0.38, 8, 12), [-0.37, 1.02, 0.02], [0, 0, -0.12]],
+      [new THREE.CapsuleGeometry(0.1, 0.55, 8, 12), [0.14, 0.4, 0], [0, 0, 0]],
+      [new THREE.CapsuleGeometry(0.1, 0.55, 8, 12), [-0.14, 0.4, 0], [0, 0, 0]],
+    ];
+    for (const [geo, p, r] of glassParts) {
+      const m = new THREE.Mesh(geo, glassMat);
+      m.position.set(...p);
+      m.rotation.set(...r);
+      body.add(m);
+    }
+    const organMats = {
+      brain: mat(0xf9a8d4, 0.5, 0, { emissive: 0x000000 }),
+      heart: mat(0xdc2626, 0.4, 0, { emissive: 0x000000 }),
+      liver: mat(0x92400e, 0.5, 0, { emissive: 0x000000 }),
+      kidney: mat(0xb45309, 0.5, 0, { emissive: 0x000000 }),
+      muscle: mat(0xf97316, 0.5, 0, { emissive: 0xf97316, emissiveIntensity: 0 }),
+    };
+    const brain = new THREE.Mesh(new THREE.SphereGeometry(0.2, 22, 16), organMats.brain);
+    brain.scale.set(1, 0.78, 1.15);
+    brain.position.set(0, 1.74, 0);
+    const hypoMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, toneMapped: false });
+    const hypothalamus = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), hypoMat);
+    hypothalamus.position.set(0, 1.6, 0.05);
+    const heart = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), organMats.heart);
+    heart.position.set(0.06, 1.13, 0.1);
+    const liver = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), organMats.liver);
+    liver.scale.set(1.4, 0.6, 0.8);
+    liver.position.set(-0.08, 0.94, 0.08);
+    const kidneys = [-0.1, 0.1].map((kx) => {
+      const k = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), organMats.kidney);
+      k.scale.set(0.8, 1.3, 0.7);
+      k.position.set(kx, 0.86, -0.1);
+      return k;
+    });
+    const muscles = [[0.14, 0.52, 0.03, 0.065, 0.2], [-0.14, 0.52, 0.03, 0.065, 0.2], [0.37, 1.08, 0.04, 0.045, 0.16], [-0.37, 1.08, 0.04, 0.045, 0.16]].map(([x, y, z, r, h]) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 8, 12), organMats.muscle);
+      m.position.set(x, y, z);
+      return m;
+    });
+    body.add(brain, hypothalamus, heart, liver, ...kidneys, ...muscles);
+    // Keringat di permukaan kulit (titik jangkar di permukaan tubuh kaca)
+    const SKIN_ANCHORS = [];
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1;
+      if (i < 12) SKIN_ANCHORS.push(v3(side * (0.06 + rnd() * 0.16), 0.82 + rnd() * 0.42, 0.27));
+      else if (i < 18) SKIN_ANCHORS.push(v3(side * 0.44, 0.88 + rnd() * 0.3, 0.06));
+      else SKIN_ANCHORS.push(v3(side * (0.05 + rnd() * 0.12), 1.7 + rnd() * 0.12, 0.3));
+    }
+    const labSweat = makeSprites(SKIN_ANCHORS.length, lab, dropTex);
+    const labVapor = makeSprites(SKIN_ANCHORS.length, lab, glowTex, true);
+    const labHeat = makeSprites(34, lab, glowTex, true);
+    const humidFog = makeSprites(24, lab, glowTex);
+
+    // =========================================================================
+    // 7. KAMERA (key: rel = relatif terhadap posisi Obing; dua key di waktu sama = cut)
+    // =========================================================================
+    const XS = SHADE.x;
+    const CAM_KEYS = [
+      { t: 0.0,  rel: true, c: [3.2, 1.5, 1.9],  l: [0, 1.25, 0] },     // hook close-up sempoyongan
+      { t: 4.6,  rel: true, c: [2.9, 1.45, 1.7], l: [0, 1.3, 0] },
+      { t: 4.8,  rel: true, c: [7.5, 4.0, 8.0],  l: [3.0, 1.6, 0] },     // wide: terik matahari
+      { t: 8.2,  rel: true, c: [5.2, 2.6, 5.0],  l: [1.4, 1.3, 0] },
+      { t: 8.6,  rel: false, c: [X0 + 9.5, 1.9, 4.3], l: [X0 + 1.5, 0.8, -1.8] }, // botol tertinggal di bangku
+      { t: 11.6, rel: false, c: [X0 + 11.5, 1.9, 4.3], l: [X0 + 3.0, 0.9, -1.4] },
+      { t: 12.2, rel: true, c: [3.6, 1.6, 2.6],  l: [0, 1.3, 0] },       // gejala awal
+      { t: 19.0, rel: true, c: [4.0, 1.7, 3.0],  l: [0, 1.25, 0] },
+      { t: 22.8, rel: true, c: [2.8, 1.55, 1.8], l: [0, 1.35, 0] },      // linglung
+      { t: 26.3, rel: true, c: [3.0, 1.6, 2.0],  l: [0, 1.2, 0] },
+      { t: 27.4, rel: false, c: [XC + 2.6, 2.6, 3.6], l: [XC - 0.4, 0.3, 0] }, // ambruk
+      { t: 29.6, rel: false, c: [XC + 2.2, 3.0, 3.2], l: [XC - 0.4, 0.3, 0] },
+      // --- CUT ke dalam tubuh ---
+      { t: 29.6, rel: false, c: [L, 2.4, 7.4],   l: [L, 2.15, 0] },
+      { t: 33.4, rel: false, c: [L + 0.5, 2.2, 6.4], l: [L, 2.05, 0] },
+      { t: 37.4, rel: false, c: [L - 0.3, 2.3, 6.2], l: [L, 2.15, 0] },
+      { t: 41.6, rel: false, c: [L, 2.3, 6.8],   l: [L, 2.1, 0] },
+      { t: 45.8, rel: false, c: [L + 0.4, 3.1, 4.6], l: [L, 3.0, 0] },   // otak & jantung
+      { t: 49.8, rel: false, c: [L + 0.2, 2.6, 5.4], l: [L, 2.5, 0] },
+      { t: 53.4, rel: false, c: [L, 2.4, 7.2],   l: [L, 2.15, 0] },
+      // --- CUT ke pertolongan pertama ---
+      { t: 53.4, rel: false, c: [XC + 4.2, 2.3, 5.0], l: [XC + 0.8, 0.7, -0.4] },
+      { t: 56.6, rel: false, c: [XC + 4.0, 2.3, 4.8], l: [XC + 0.8, 0.7, -0.4] },
+      { t: 59.6, rel: false, c: [XS + 3.8, 2.7, SHADE.z + 0.9], l: [XS - 0.3, 0.95, SHADE.z - 0.9] },
+      { t: 64.4, rel: false, c: [XS + 3.6, 2.4, SHADE.z + 1.0], l: [XS - 0.3, 1.2, SHADE.z - 0.9] },
+      { t: 68.0, rel: false, c: [XS + 3.6, 2.3, SHADE.z + 1.1], l: [XS - 0.3, 1.3, SHADE.z - 0.9] },
+      // --- CUT ke lari sore ---
+      { t: 68.2, rel: true, c: [4.8, 2.1, 3.1],  l: [0, 1.85, 0] },
+      { t: 76.2, rel: true, c: [4.2, 2.0, 3.0],  l: [0, 1.8, 0] },
+      { t: 80.0, rel: true, c: [3.4, 1.8, 4.4],  l: [0, 1.2, 0] },
+    ];
+    const _anchor = new THREE.Vector3();
+    function keyWorld(k, anchor) {
+      if (!k.rel) return { c: v3(...k.c), l: v3(...k.l) };
+      return { c: v3(...k.c).add(anchor), l: v3(...k.l).add(anchor) };
+    }
+    function evalCam(t, anchor) {
+      if (t <= CAM_KEYS[0].t) return keyWorld(CAM_KEYS[0], anchor);
+      for (let i = 0; i < CAM_KEYS.length - 1; i++) {
+        const a = CAM_KEYS[i];
+        const b = CAM_KEYS[i + 1];
+        if (t <= b.t && b.t > a.t) {
+          const p = progress(t, a.t, b.t, easeInOutCubic);
+          const A = keyWorld(a, anchor);
+          const B = keyWorld(b, anchor);
+          return { c: A.c.lerp(B.c, p), l: A.l.lerp(B.l, p) };
+        }
+      }
+      return keyWorld(CAM_KEYS[CAM_KEYS.length - 1], anchor);
+    }
+    function track(t, keys) {
+      if (t <= keys[0][0]) return keys[0][1];
+      for (let i = 0; i < keys.length - 1; i++) {
+        const [ta, va] = keys[i];
+        const [tb, vb] = keys[i + 1];
+        if (t <= tb) return lerp(va, vb, progress(t, ta, tb, easeInOutCubic));
+      }
+      return keys[keys.length - 1][1];
+    }
+    function windowFade(t, sIn, eIn, sOut, eOut) {
+      const inP = progress(t, sIn, eIn, easeInOutCubic);
+      const outP = sOut == null ? 1 : 1 - progress(t, sOut, eOut, easeInOutCubic);
+      return clamp(inP * outP, 0, 1);
+    }
+
+    // =========================================================================
+    // 8. POSE OBING & TEMAN
+    // =========================================================================
+    const SKIN_NORMAL = new THREE.Color(0xf2c299);
+    const SKIN_FLUSH = new THREE.Color(0xf07c6a);
+    const HEADING_RUN = Math.PI / 2;
+
+    function setRunPose(p, phase, amp, t) {
+      const s = Math.sin(phase);
+      p.legs[0].rotation.set(s * 0.75 * amp, 0, 0);
+      p.legs[1].rotation.set(-s * 0.75 * amp, 0, 0);
+      p.arms[0].pivot.rotation.set(s * 0.7 * amp - 0.25 * amp, 0, 0.08);
+      p.arms[1].pivot.rotation.set(-s * 0.7 * amp - 0.25 * amp, 0, -0.08);
+    }
+    function resetLimbs(p) {
+      p.legs.forEach((l) => l.rotation.set(0, 0, 0));
+      p.arms.forEach((a) => a.pivot.rotation.set(0, 0, 0));
+    }
+
+    // Mengembalikan posisi "jangkar" kamera (Obing di tanah)
+    function poseObing(t) {
+      const o = obing;
+      const g = o.group;
+      g.visible = true;
+      g.position.set(0, 0, 0);
+      g.rotation.set(0, HEADING_RUN, 0);
+      resetLimbs(o);
+      o.head.rotation.set(0, 0, 0);
+      let flush = 0;
+      let face = 'smile';
+      let eyesHalf = false;
+      // Fase hook memakai cuplikan detik 21.8 - 23.4 (gerak lambat)
+      const st = t < 4.7 ? 21.8 + t * 0.35 : t;
+      if (st < COLLAPSE_T && (t < 4.7 || t >= RUN_START)) {
+        const d = runDist(st);
+        const spd = runSpeed(st);
+        const phase = d * 2.6;
+        const stg = progress(st, 19.0, 22.8);
+        g.position.set(X0 + d, Math.abs(Math.sin(phase)) * 0.06 * (spd / 3), Math.sin(st * 1.3) * 0.28 * stg);
+        g.rotation.z = Math.sin(st * 2.3) * 0.16 * stg;
+        g.rotation.x = 0.1 * (spd / 3) + 0.08 * stg;
+        setRunPose(o, phase, clamp(spd / 3, 0.35, 1), st);
+        o.head.rotation.z = Math.sin(st * 1.7) * 0.25 * stg;
+        o.head.rotation.x = 0.1 * stg;
+        flush = progress(st, 14.0, 24.0);
+        face = st > 12 ? 'O' : 'smile';
+        eyesHalf = st > 22.4;
+      } else if (t >= COLLAPSE_T && t < 56.8) {
+        // Ambruk ke belakang (berputar di titik kaki), lalu terbaring
+        const f = progress(t, COLLAPSE_T, COLLAPSE_T + 0.8, (x) => x * x);
+        g.position.set(XC, lerp(0, 0.3, f) + Math.sin(Math.PI * progress(t, 27.2, 27.5)) * 0.05, 0);
+        g.rotation.x = lerp(0.15, -Math.PI / 2, f);
+        o.legs[0].rotation.x = lerp(0, 0.25, f);
+        o.arms[0].pivot.rotation.set(lerp(0, -0.4, f), 0, 0.25 * f);
+        o.arms[1].pivot.rotation.set(lerp(0, -0.4, f), 0, -0.25 * f);
+        flush = 1;
+        face = 'O';
+        eyesHalf = true;
+      } else if (t >= 56.8 && t < 68.2) {
+        // Diseret ke tempat teduh (56.8 - 59.2) → dikompres → duduk & minum (64.6+)
+        const drag = progress(t, 56.9, 59.2, easeInOutCubic);
+        const sit = progress(t, 64.7, 65.6, easeInOutCubic);
+        // Saat duduk, pinggul tetap di tempat (titik asal group = kaki)
+        g.position.set(lerp(XC, SHADE.x, drag), lerp(0.3, -0.62, sit), lerp(0, SHADE.z, drag) - 0.74 * sit);
+        g.rotation.y = lerp(HEADING_RUN, 0, drag);
+        g.rotation.x = lerp(-Math.PI / 2, 0, sit);
+        o.legs.forEach((l) => l.rotation.set(-Math.PI / 2 * sit, 0, 0));
+        o.arms[0].pivot.rotation.set(lerp(-0.4, 0, sit), 0, 0.25 * (1 - sit));
+        o.arms[1].pivot.rotation.set(lerp(-0.4, 0, sit), 0, -0.25 * (1 - sit));
+        if (t > 65.6) o.arms[0].pivot.rotation.set(-1.9, 0, -0.25); // memegang botol ke mulut
+        flush = 1 - progress(t, 61.0, 66.0);
+        face = t > 66.4 ? 'smile' : 'O';
+        eyesHalf = t < 64.8;
+      } else if (t >= EVE_START) {
+        // Lari sore yang aman, membawa botol minum
+        const d = eveDist(t);
+        const spd = eveSpeed(t);
+        const phase = d * 2.6;
+        g.position.set(XE0 + d, Math.abs(Math.sin(phase)) * 0.05 * (spd / 2.3), 0.4);
+        g.rotation.x = 0.07 * (spd / 2.3);
+        setRunPose(o, phase, clamp(spd / 2.3, 0, 0.85), t);
+        if (t > 76.2) {
+          g.rotation.y = lerp(HEADING_RUN, 0.35, progress(t, 76.2, 77.0, easeInOutCubic));
+          o.arms[1].pivot.rotation.set(lerp(0, -2.3, progress(t, 76.6, 77.3, easeInOutCubic)), 0, -0.35);
+        }
+      } else {
+        g.position.set(X0, 0, 0);
+      }
+      // Jaket dilepas saat pertolongan (59.4s) & tidak dipakai saat lari sore
+      const jacketOn = t < 59.4;
+      o.jacket.visible = jacketOn;
+      o.sleeves.forEach((s) => { s.visible = jacketOn; });
+      o.skin.color.copy(SKIN_NORMAL).lerp(SKIN_FLUSH, flush * 0.7);
+      o.smile.visible = face === 'smile';
+      o.mouthO.visible = face === 'O';
+      o.eyes.forEach((e) => { e.lid.visible = eyesHalf; });
+      o.brows.forEach((b) => { b.position.y = face === 'O' ? 0.17 : 0.145; b.rotation.z = Math.PI / 2 + (face === 'O' ? 0.25 : 0); });
+      return _anchor.set(g.position.x, 0, g.position.z);
+    }
+
+    const _hp = new THREE.Vector3();
+    function poseHelper(t) {
+      const p = helper;
+      const g = p.group;
+      g.visible = t >= 53.4 && t < 68.2;
+      if (!g.visible) return;
+      resetLimbs(p);
+      g.rotation.set(0, 0, 0);
+      g.position.y = 0;
+      // Datang berlari dari kanan → telepon → seret Obing → siram air → beri minum
+      if (t < 54.6) {
+        const p1 = progress(t, 53.4, 54.6, easeOutCubic);
+        g.position.set(lerp(XC + 7, XC + 1.6, p1), Math.abs(Math.sin(t * 9)) * 0.05 * (1 - p1), 0.9);
+        g.rotation.y = -Math.PI / 2;
+        setRunPose(p, t * 9, 1 - p1, t);
+      } else if (t < 56.8) {
+        g.position.set(XC + 1.6, 0, 0.9);
+        g.rotation.y = -2.2;
+        p.arms[0].pivot.rotation.set(-2.5, 0, 0.5); // HP di telinga
+      } else if (t < 59.4) {
+        // Berdiri di sisi kepala Obing (bukan di atas tubuhnya), mundur sambil menyeret bahunya
+        const drag = progress(t, 56.9, 59.2, easeInOutCubic);
+        const h = lerp(HEADING_RUN, 0, drag);
+        const ox = lerp(XC, SHADE.x, drag);
+        const oz = lerp(0, SHADE.z, drag);
+        g.position.set(ox - Math.sin(h) * 2.35, 0, oz - Math.cos(h) * 2.35);
+        g.rotation.y = h;
+        p.arms[0].pivot.rotation.set(-1.0, 0, 0);
+        p.arms[1].pivot.rotation.set(-1.0, 0, 0);
+        const w = Math.sin(t * 6) * 0.3 * (drag > 0 && drag < 1 ? 1 : 0);
+        p.legs[0].rotation.x = w;
+        p.legs[1].rotation.x = -w;
+      } else {
+        // Di sisi kiri Obing (membelakangi pohon), menghadap ke arah kamera agar tidak menutupi
+        g.position.set(SHADE.x - 0.85, 0, SHADE.z - 0.9);
+        g.rotation.y = Math.PI / 2;
+        if (t >= 60.2 && t < 63.8) {
+          p.arms[0].pivot.rotation.set(-1.4, 0, 0.1);
+          p.arms[1].pivot.rotation.set(-1.4, 0, -0.1);
+        }
+        if (t >= 65.0 && t < 66.0) p.arms[0].pivot.rotation.set(-1.2, 0, 0.2);
+      }
+    }
+
+    // =========================================================================
+    // 9. OVERLAY 2D
+    // =========================================================================
+    function project3D(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    }
+    const FONT = '"Segoe UI", system-ui, Arial, sans-serif';
+    function drawCallout(ctx, bx, by, title, desc, color, target3D, fade = 1) {
+      if (fade <= 0.02) return;
+      const pt = project3D(target3D[0], target3D[1], target3D[2]);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = `800 34px ${FONT}`;
+      const tw = ctx.measureText(title).width;
+      ctx.font = `600 25px ${FONT}`;
+      const dw = ctx.measureText(desc).width;
+      const bw = clamp(Math.max(tw, dw) + 74, 520, 980);
+      const bh = 114;
+      const sx = bx + (pt.x > bx ? 40 : pt.x < bx ? -40 : 0);
+      const sy = by + bh / 2 - 2;
+      const dx = pt.x - sx;
+      const dy = pt.y - sy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const tipX = pt.x - (dx / dist) * 20;
+      const tipY = pt.y - (dy / dist) * 20;
+      const ctrlX = sx + dx * 0.25 + (pt.x >= bx ? -75 : 75);
+      const ctrlY = sy + dy * 0.62;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.stroke();
+      const angle = Math.atan2(tipY - ctrlY, tipX - ctrlX);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(tipX + Math.cos(angle) * 6, tipY + Math.sin(angle) * 6);
+      ctx.lineTo(tipX - 22 * Math.cos(angle - 0.52), tipY - 22 * Math.sin(angle - 0.52));
+      ctx.lineTo(tipX - 22 * Math.cos(angle + 0.52), tipY - 22 * Math.sin(angle + 0.52));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.42)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      drawRoundedRect(ctx, bx - bw / 2, by - bh / 2, bw, bh, 24);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = color;
+      drawRoundedRect(ctx, bx - bw / 2 + 12, by - bh / 2 + 16, 10, bh - 32, 6);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 34px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, bx - bw / 2 + 38, by - 18);
+      ctx.fillStyle = '#475569';
+      ctx.font = `600 25px ${FONT}`;
+      ctx.fillText(desc, bx - bw / 2 + 38, by + 22);
+      ctx.restore();
+    }
+    function drawChip(ctx, text, bg, alpha, y = 230, fg = '#ffffff') {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 34px ${FONT}`;
+      const w = ctx.measureText(text).width + 64;
+      ctx.fillStyle = bg;
+      drawRoundedRect(ctx, 540 - w / 2, y - 32, w, 64, 32);
+      ctx.fill();
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 540, y + 1);
+      ctx.restore();
+    }
+    function drawPill(ctx, x, y, text, bg, fg, alpha, size = 30) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 ${size}px ${FONT}`;
+      const w = ctx.measureText(text).width + 36;
+      const h = size + 22;
+      const s = 0.7 + 0.3 * alpha;
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = bg;
+      drawRoundedRect(ctx, -w / 2, -h / 2, w, h, h / 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 2);
+      ctx.restore();
+    }
+    function drawCard(ctx, cx, cy, w, h, alpha, drawInner) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const s = 0.92 + 0.08 * alpha;
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      drawRoundedRect(ctx, -w / 2, -h / 2, w, h, 34);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawInner(ctx);
+      ctx.restore();
+    }
+
+    const obingHeadWorld = () => obing.head.getWorldPosition(new THREE.Vector3());
+    const CALLOUTS = [
+      [9.0, 11.8, '🚰 Botol Minum Tertinggal', 'Olahraga di siang terik tanpa minum', '#0284c7', () => benchBottle.getWorldPosition(new THREE.Vector3()).toArray()],
+      [15.6, 18.8, '⚠️ Tahap Awal: Heat Exhaustion', 'Masih bisa pulih bila segera istirahat & minum', '#f59e0b', () => obingHeadWorld().toArray()],
+      [33.4, 35.6, '💪 Otot = Pabrik Panas', 'Saat olahraga, otot menghasilkan banyak panas', '#ea580c', () => [L + 0.14 * BODY_S, 0.52 * BODY_S, 0.1]],
+      [35.6, 37.4, '💧 Keringat Menguap = Pendingin', 'Panas tubuh terbawa saat keringat menguap', '#0284c7', () => [L + 0.1 * BODY_S, 1.1 * BODY_S, 0.6]],
+      [37.6, 39.6, '🌫️ Udara Panas & Lembap', 'Keringat sulit menguap, hanya menetes', '#64748b', () => [L + 0.1 * BODY_S, 1.0 * BODY_S, 0.6]],
+      [39.6, 41.6, '🚱 Kurang Minum', 'Cairan tubuh turun, keringat makin sedikit', '#0ea5e9', () => [L - 0.1 * BODY_S, 1.0 * BODY_S, 0.6]],
+      [41.8, 45.6, '🔥 Panas Menumpuk di Dalam', 'Suhu inti tubuh bisa tembus > 40°C', '#dc2626', () => [L + 0.06 * BODY_S, 1.13 * BODY_S, 0.25]],
+      [45.8, 47.7, '🧠 Pengatur Suhu Kewalahan', 'Hipotalamus di otak gagal mendinginkan tubuh', '#7c3aed', () => [L, 1.6 * BODY_S, 0.12]],
+      [56.8, 60.2, '🌳 Pindah ke Tempat Teduh', 'Lepas jaket & pakaian yang berlebih', '#16a34a', () => obingHeadWorld().toArray()],
+      [60.4, 64.4, '❄️ Dinginkan Secepatnya', 'Siram / rendam air dingin + kompres es', '#0284c7', () => obing.group.localToWorld(v3(0, 1.0, 0.2)).toArray()],
+    ];
+    function drawCallouts(ctx, t) {
+      for (const [s, e, title, desc, col, target] of CALLOUTS) {
+        if (t >= s && t <= e) drawCallout(ctx, 540, 330, title, desc, col, target(), windowFade(t, s, s + 0.38, e - 0.35, e));
+      }
+    }
+
+    // Gejala (pil berjajar kiri-kanan)
+    const SYMPTOMS = [
+      [12.2, 18.8, '💦 Keringat bercucuran', 250, 560, '#0369a1'],
+      [12.9, 18.8, '😵 Pusing', 830, 640, '#0369a1'],
+      [13.6, 18.8, '🦵 Kram otot', 250, 720, '#0369a1'],
+      [14.3, 18.8, '🤢 Mual & lemas', 830, 800, '#0369a1'],
+      [22.9, 26.3, '🌀 Linglung', 250, 560, '#b91c1c'],
+      [23.6, 26.3, '🗣️ Bicara ngelantur', 830, 640, '#b91c1c'],
+      [24.3, 26.3, '🔥 Kulit merah & panas', 250, 720, '#b91c1c'],
+      [25.0, 26.3, '🌡️ Suhu tubuh > 40°C', 830, 800, '#b91c1c'],
+    ];
+    function drawSymptoms(ctx, t) {
+      for (const [s, e, txt, x, y, bg] of SYMPTOMS) {
+        drawPill(ctx, x, y, txt, bg, '#ffffff', windowFade(t, s, s + 0.3, e - 0.3, e), 32);
+      }
+    }
+    function drawStamp(ctx, t) {
+      const a = windowFade(t, 26.5, 26.75, 29.1, 29.5);
+      if (a <= 0.01) return;
+      ctx.save();
+      ctx.fillStyle = `rgba(127, 29, 29, ${0.3 * a})`;
+      ctx.fillRect(0, 0, W, H);
+      const pop = easeOutCubic(progress(t, 26.5, 26.8));
+      const s = (0.55 + 0.45 * pop) * (1 + 0.025 * Math.sin(t * 9));
+      ctx.translate(540, 560);
+      ctx.rotate(-0.06);
+      ctx.scale(s, s);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 12;
+      drawRoundedRect(ctx, -430, -150, 860, 300, 40);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 118px ${FONT}`;
+      ctx.fillText('HEAT STROKE!', 0, -40);
+      ctx.font = `900 54px ${FONT}`;
+      ctx.fillText('🚑 GAWAT DARURAT', 0, 88);
+      ctx.restore();
+    }
+    // Suhu inti tubuh (dipakai termometer)
+    function coreTemp(t) {
+      if (t < 33.4) return 37.0;
+      if (t < 37.6) return lerp(37.0, 37.5, progress(t, 33.4, 37.4));
+      if (t < 41.8) return lerp(37.5, 38.9, progress(t, 37.6, 41.6));
+      if (t < 45.8) return lerp(38.9, 40.8, progress(t, 41.8, 45.4, easeInOutCubic));
+      return lerp(40.8, 41.5, progress(t, 45.8, 52.0));
+    }
+    function drawThermometer(ctx, t, temp, alpha, x = 940, top = 640, bot = 1120) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const frac = clamp((temp - 35) / (43 - 35), 0, 1);
+      const col = temp >= 40 ? '#dc2626' : temp >= 38.5 ? '#f97316' : '#22c55e';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      drawRoundedRect(ctx, x - 30, top - 20, 60, bot - top + 40, 30);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, bot + 40, 50, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col;
+      const fillTop = lerp(bot, top + 10, frac);
+      drawRoundedRect(ctx, x - 16, fillTop, 32, bot - fillTop + 20, 16);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, bot + 40, 38, 0, Math.PI * 2);
+      ctx.fill();
+      // garis 40°C
+      const y40 = lerp(bot, top + 10, (40 - 35) / 8);
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(x - 60, y40);
+      ctx.lineTo(x + 40, y40);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = 'rgba(2,6,23,0.85)';
+      ctx.lineWidth = 8;
+      ctx.font = `900 30px ${FONT}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.strokeText('40°C', x - 66, y40);
+      ctx.fillText('40°C', x - 66, y40);
+      ctx.textAlign = 'center';
+      ctx.font = `900 46px ${FONT}`;
+      const label = `${temp.toFixed(1).replace('.', ',')}°C`;
+      ctx.strokeText(label, x - 20, top - 60);
+      ctx.fillStyle = col;
+      ctx.fillText(label, x - 20, top - 60);
+      ctx.restore();
+    }
+    function drawOrganTags(ctx, t) {
+      const items = [
+        [46.2, '🧠 Otak', [L, 1.78 * BODY_S, 0.2]],
+        [46.8, '❤️ Jantung', [L + 0.06 * BODY_S, 1.13 * BODY_S, 0.25]],
+        [47.4, '🟤 Hati', [L - 0.08 * BODY_S, 0.94 * BODY_S, 0.25]],
+        [48.0, '🫘 Ginjal', [L + 0.1 * BODY_S, 0.84 * BODY_S, 0.2]],
+      ];
+      const out = 1 - progress(t, 49.6, 50.0);
+      if (t < 46 || out <= 0) return;
+      items.forEach(([s, txt, pos], i) => {
+        const p = project3D(...pos);
+        const side = i % 2 ? 1 : -1;
+        drawPill(ctx, clamp(p.x + side * 210, 190, 890), p.y, `${txt} ⚠️`, '#b91c1c', '#ffffff', progress(t, s, s + 0.3, easeOutCubic) * out, 30);
+      });
+    }
+    function drawFatalCard(ctx, t) {
+      const a = windowFade(t, 50.0, 50.4, 52.8, 53.2);
+      drawCard(ctx, 540, 520, 820, 330, a, (g) => {
+        g.fillStyle = '#b91c1c';
+        g.font = `900 58px ${FONT}`;
+        g.fillText('⚠️ BISA FATAL', 0, -95);
+        g.fillStyle = '#0f172a';
+        g.font = `800 34px ${FONT}`;
+        g.fillText('Setiap menit sangat berharga:', 0, -15);
+        g.fillText('makin lama panas, makin besar', 0, 35);
+        g.fillText('kerusakan organ', 0, 85);
+        // garis detak jantung
+        g.strokeStyle = '#dc2626';
+        g.lineWidth = 6;
+        g.beginPath();
+        const ph = (t * 1.6) % 1;
+        for (let i = 0; i <= 60; i++) {
+          const x = -340 + i * 11.3;
+          const u = i / 60;
+          let y = 135;
+          const d = Math.abs(u - ph);
+          if (d < 0.03) y -= 50 * (1 - d / 0.03);
+          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.stroke();
+      });
+    }
+    function drawEmergencyCard(ctx, t) {
+      const a = windowFade(t, 53.6, 54.0, 56.2, 56.6);
+      drawCard(ctx, 540, 470, 780, 360, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `800 36px ${FONT}`;
+        g.fillText('📞 Segera telepon', 0, -120);
+        g.fillStyle = '#dc2626';
+        g.font = `900 120px ${FONT}`;
+        g.fillText('119', -150, 5);
+        g.fillStyle = '#94a3b8';
+        g.font = `800 50px ${FONT}`;
+        g.fillText('/', 0, 5);
+        g.fillStyle = '#dc2626';
+        g.font = `900 120px ${FONT}`;
+        g.fillText('112', 150, 5);
+        g.fillStyle = '#475569';
+        g.font = `700 28px ${FONT}`;
+        g.fillText('Ambulans (PSC 119)', -150, 110);
+        g.fillText('Darurat umum', 150, 110);
+      });
+    }
+    function drawDrinkCard(ctx, t) {
+      const a = windowFade(t, 64.7, 65.1, 67.6, 68.0);
+      drawCard(ctx, 540, 500, 860, 380, a, (g) => {
+        g.textAlign = 'left';
+        g.fillStyle = '#16a34a';
+        g.font = `900 40px ${FONT}`;
+        g.fillText('✅ Masih sadar', -380, -110);
+        g.fillStyle = '#334155';
+        g.font = `700 32px ${FONT}`;
+        g.fillText('Beri minum sedikit-sedikit', -380, -58);
+        g.fillStyle = '#dc2626';
+        g.font = `900 40px ${FONT}`;
+        g.fillText('❌ Tidak sadar', -380, 40);
+        g.fillStyle = '#334155';
+        g.font = `700 32px ${FONT}`;
+        g.fillText('Jangan diberi minum,', -380, 92);
+        g.fillText('baringkan miring & tunggu ambulans', -380, 136);
+      });
+    }
+    function drawPreventCard(ctx, t) {
+      const a = windowFade(t, 68.4, 68.9, 76.4, 76.8);
+      drawCard(ctx, 540, 520, 880, 520, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `900 44px ${FONT}`;
+        g.fillText('Cegah Heat Stroke:', 0, -200);
+        const rows = [
+          [68.8, '💧', 'Minum cukup', 'sebelum, saat & sesudah', '#0284c7'],
+          [70.6, '🕙', 'Hindari', 'jam 10.00 – 16.00', '#f59e0b'],
+          [72.6, '👕', 'Baju tipis', '& menyerap keringat', '#16a34a'],
+          [73.9, '🛑', 'Pusing / mual?', 'Berhenti!', '#dc2626'],
+        ];
+        rows.forEach(([s, ico, big, small, col], i) => {
+          const y = -110 + i * 95;
+          const ap = progress(t, s, s + 0.4, easeOutCubic);
+          g.save();
+          g.globalAlpha *= ap;
+          g.translate((1 - ap) * -40, 0);
+          g.fillStyle = col;
+          g.beginPath();
+          g.arc(-345, y, 32, 0, Math.PI * 2);
+          g.fill();
+          g.font = `900 34px ${FONT}`;
+          g.fillText(ico, -345, y + 2);
+          g.textAlign = 'left';
+          g.font = `900 40px ${FONT}`;
+          g.fillStyle = '#0f172a';
+          g.fillText(big, -290, y);
+          const bw = g.measureText(`${big} `).width;
+          g.font = `600 32px ${FONT}`;
+          g.fillStyle = '#475569';
+          g.fillText(small, -290 + bw, y + 3);
+          g.restore();
+        });
+      });
+    }
+    function flashAlpha(t) {
+      let a = 0;
+      for (const c of [4.7, 29.6, 53.4, 68.2]) a = Math.max(a, 1 - Math.abs(t - c) / 0.3);
+      return clamp(a, 0, 1);
+    }
+
+    // =========================================================================
+    // 10. UPDATE PER WAKTU
+    // =========================================================================
+    const _c1 = new THREE.Color();
+    const GLASS_COOL = new THREE.Color(0x93c5fd);
+    const GLASS_HOT = new THREE.Color(0xf97316);
+    const _w = new THREE.Vector3();
+
+    function updateScene3D(time) {
+      const inLab = time >= 29.6 && time < 53.4;
+      const evening = time >= EVE_START;
+      park.visible = !inLab;
+      lab.visible = inLab;
+      scene.background.copy(inLab ? bgLab : evening ? bgEvening : bgNoon);
+      scene.fog.color.set(evening ? 0xf3c79c : 0xe9e2cf);
+      hemiLight.intensity = inLab ? 0.6 : evening ? 0.95 : 1.15;
+      sunLight.color.set(evening ? 0xffb070 : 0xfff1d0);
+      sunLight.intensity = inLab ? 0.8 : evening ? 2.0 : 2.8;
+      labLight.intensity = inLab ? 3 : 0;
+
+      // Pose karakter & jangkar kamera
+      const anchor = poseObing(time).clone();
+      poseHelper(time);
+      obing.group.updateMatrixWorld(true);
+      helper.group.updateMatrixWorld(true);
+
+      // Matahari & bayangan mengikuti area fokus
+      const focus = inLab ? v3(L, 0, 0) : anchor;
+      const sunDir = evening ? v3(-14, 9, -10) : v3(-5, 22, -6);
+      sunLight.position.copy(focus).add(sunDir);
+      sunLight.target.position.copy(focus);
+      sunLight.target.updateMatrixWorld();
+      sunSprite.position.copy(focus).add(evening ? v3(-60, 22, -80) : v3(-25, 48, -70));
+      sunSprite.material.color.set(evening ? 0xffc080 : 0xffffff);
+
+      // Botol: di bangku (siang) → dipegang teman (65s) → dibawa Obing saat lari sore
+      benchBottle.visible = !evening;
+      helper.arms[0].hand.getWorldPosition(_hp);
+      helperPhone.visible = time >= 54.6 && time < 56.8;
+      helperPhone.position.copy(_hp).add(v3(0, 0.05, 0));
+      helperPhone.rotation.set(0, helper.group.rotation.y, 0.3);
+      bucket.visible = time >= 59.6 && time < 63.9;
+      helper.arms[1].hand.getWorldPosition(_w);
+      bucket.position.copy(_hp).lerp(_w, 0.5).add(v3(-0.05, 0.05, 0));
+      bucket.rotation.set(0, 0, lerp(0, 1.4, progress(time, 60.4, 60.9)));
+      handBottle.visible = time >= 64.6 && time < 66.0;
+      handBottle.position.copy(_hp).add(v3(0, -0.05, 0));
+      obingBottle.visible = (time >= 65.6 && time < 68.2) || evening;
+      obing.arms[evening ? 0 : 0].hand.getWorldPosition(_w);
+      obingBottle.position.copy(_w).add(v3(0, -0.06, 0));
+      obingBottle.rotation.set(evening ? 0 : 0.9, 0, 0);
+
+      // Kompres es
+      const iceOn = time >= 61.4 && time < 68.2;
+      icePacks.forEach((m, i) => { m.visible = iceOn && progress(time, 61.4 + i * 0.25, 61.6 + i * 0.25) > 0; });
+
+      // Keringat, bintang pusing, uap panas di sekitar Obing (cerita & hook)
+      const head = obingHeadWorld();
+      const st = time < 4.7 ? 21.8 + time * 0.35 : time;
+      const story = !inLab && time < COLLAPSE_T + 3;
+      const sweatLv = story ? progress(st, 10.5, 13.0) : 0;
+      sweat.group.visible = sweatLv > 0.01;
+      sweat.parts.forEach((p, i) => {
+        const u = (((time * 0.9 * p.k + p.ph) % 1) + 1) % 1;
+        const a = p.a;
+        p.s.position.set(head.x + Math.cos(a) * 0.3, head.y + 0.05 - u * 0.55, head.z + Math.sin(a) * 0.3);
+        const sc = 0.05 * p.k;
+        p.s.scale.set(sc * 0.65, sc, 1);
+        p.m.opacity = sweatLv * Math.sin(Math.PI * u);
+      });
+      const dizzy = story ? progress(st, 22.6, 23.4) : 0;
+      stars.group.visible = dizzy > 0.01;
+      stars.parts.forEach((p, i) => {
+        const a = time * 4 + (i / 4) * Math.PI * 2;
+        p.s.position.set(head.x + Math.cos(a) * 0.38, head.y + 0.42 + Math.sin(time * 6 + i) * 0.03, head.z + Math.sin(a) * 0.38);
+        p.s.scale.set(0.13, 0.13, 1);
+        p.m.opacity = dizzy;
+      });
+      const hot = story ? progress(st, 18.5, 23.0) : 0;
+      heatWaves.group.visible = hot > 0.01;
+      heatWaves.parts.forEach((p) => {
+        const u = (((time * 0.5 * p.k + p.ph) % 1) + 1) % 1;
+        p.s.position.set(anchor.x + Math.cos(p.a) * 0.3, 0.6 + u * 1.9, anchor.z + Math.sin(p.a) * 0.3);
+        const sc = 0.35 + u * 0.4;
+        p.s.scale.set(sc, sc, 1);
+        p.m.color.setRGB(1, 0.45, 0.15);
+        p.m.opacity = hot * 0.22 * Math.sin(Math.PI * u);
+      });
+      // Siraman air dari ember (60.4 - 63.6)
+      const pour = windowFade(time, 60.5, 60.8, 63.2, 63.7);
+      splash.group.visible = pour > 0.01;
+      if (pour > 0.01) {
+        const tgt = obing.group.localToWorld(v3(0, 1.0, 0.25));
+        splash.parts.forEach((p) => {
+          const u = (((time * 1.6 * p.k + p.ph) % 1) + 1) % 1;
+          p.s.position.set(lerp(bucket.position.x, tgt.x, u) + (p.r - 0.5) * 0.3, lerp(bucket.position.y, tgt.y, u) + Math.sin(Math.PI * u) * 0.15, lerp(bucket.position.z, tgt.z, u) + Math.cos(p.a) * 0.15);
+          p.s.scale.set(0.05, 0.08, 1);
+          p.m.opacity = pour * 0.9;
+        });
+      }
+
+      // ---------- DI DALAM TUBUH ----------
+      if (inLab) {
+        const temp = coreTemp(time);
+        const heatK = clamp((temp - 37) / 4.5, 0, 1);
+        glassMat.color.copy(GLASS_COOL).lerp(GLASS_HOT, heatK);
+        glassMat.emissive.copy(GLASS_HOT).multiplyScalar(heatK * 0.25);
+        organMats.muscle.emissiveIntensity = 0.4 + 0.5 * Math.max(0, Math.sin(time * 5)) * 0.5 + heatK * 0.4;
+        hypoMat.color.setHex(time > 45.8 && Math.sin(time * 14) > 0 ? 0xef4444 : 0xfacc15);
+        const dmg = progress(time, 46.0, 48.5);
+        const flash = 0.5 + 0.5 * Math.sin(time * 8);
+        for (const k of ['brain', 'heart', 'liver', 'kidney']) organMats[k].emissive.setRGB(dmg * flash * 0.8, 0, 0);
+        heart.scale.setScalar(1 + 0.12 * Math.max(0, Math.sin(time * (time > 41.8 ? 16 : 9))));
+        // Keringat: menguap (normal) → menetes (lembap) → berkurang (dehidrasi)
+        const humid = progress(time, 37.6, 38.4);
+        const dehyd = progress(time, 39.6, 41.0);
+        labSweat.parts.forEach((p, i) => {
+          const a = SKIN_ANCHORS[i];
+          const u = (((time * 0.6 * p.k + p.ph) % 1) + 1) % 1;
+          const alive = i < SKIN_ANCHORS.length * (1 - 0.7 * dehyd);
+          _w.copy(a).multiplyScalar(BODY_S);
+          const drip = humid * u * 0.5;
+          p.s.position.set(L + _w.x, _w.y - drip, _w.z + 0.05);
+          const sc = 0.09 * (humid > 0.5 ? 1 : clamp(u * 2, 0, 1) * (1 - clamp((u - 0.6) * 2.5, 0, 1)));
+          p.s.scale.set(sc * 0.65, sc, 1);
+          p.m.opacity = alive && time > 33.6 ? 0.95 : 0;
+        });
+        labVapor.parts.forEach((p, i) => {
+          const a = SKIN_ANCHORS[i];
+          const u = (((time * 0.6 * p.k + p.ph) % 1) + 1) % 1;
+          const evap = (1 - humid) * (time > 34.6 ? 1 : 0);
+          _w.copy(a).multiplyScalar(BODY_S);
+          const vu = clamp((u - 0.55) / 0.45, 0, 1);
+          p.s.position.set(L + _w.x * (1 + vu * 0.4), _w.y + vu * 0.9, _w.z + 0.1 + vu * 0.4);
+          const sc = 0.12 + vu * 0.3;
+          p.s.scale.set(sc, sc, 1);
+          p.m.color.setRGB(0.75, 0.9, 1);
+          p.m.opacity = evap * Math.sin(Math.PI * vu) * 0.55;
+        });
+        labHeat.parts.forEach((p) => {
+          const u = (((time * 0.35 * p.k + p.ph) % 1) + 1) % 1;
+          const src = muscles[Math.floor(p.r * 4)].position;
+          p.s.position.set(L + lerp(src.x, 0, u) * BODY_S, lerp(src.y, 1.1, u) * BODY_S, (src.z + 0.05) * BODY_S);
+          const sc = 0.15 + 0.15 * heatK;
+          p.s.scale.set(sc, sc, 1);
+          p.m.color.setRGB(1, 0.42, 0.1);
+          p.m.opacity = (time > 33.4 ? 0.55 : 0) * Math.sin(Math.PI * u) * (0.5 + heatK);
+        });
+        const fogLv = windowFade(time, 37.6, 38.4, 52.6, 53.2) * 0.6;
+        humidFog.parts.forEach((p, i) => {
+          const a = p.a + time * 0.1;
+          p.s.position.set(L + Math.cos(a) * (1.4 + p.r), 0.8 + p.r * 3.4, Math.sin(a) * (1.0 + p.r) * 0.6);
+          p.s.scale.set(1.2 + p.k, 1.2 + p.k, 1);
+          p.m.color.setRGB(0.8, 0.85, 0.9);
+          p.m.opacity = fogLv * 0.22;
+        });
+      }
+
+      // Kamera
+      const cam = evalCam(time, anchor);
+      const shake = (time >= 26.4 && time < 27.6 ? 0.03 * (1 - progress(time, 27.0, 27.6)) * (time > 27.0 ? 1 : 0.3) : 0);
+      camera.position.copy(cam.c);
+      if (shake > 0) {
+        camera.position.x += Math.sin(time * 61) * shake;
+        camera.position.y += Math.cos(time * 53) * shake;
+      }
+      // Kamera "goyang" lembut saat linglung
+      camera.lookAt(cam.l);
+      if (!inLab && time < 29.6) {
+        const wob = progress(time < 4.7 ? 22.5 : time, 21.0, 24.0) * 0.03;
+        camera.rotation.z += Math.sin(time * 1.9) * wob;
+      }
+
+      Object.assign(sfxState, {
+        inLab, evening,
+        runSpeed: time < 4.7 ? runSpeed(st) : time >= EVE_START ? eveSpeed(time) : runSpeed(time),
+        breath: story ? progress(st, 11.0, 20.0) : 0,
+        dizzy,
+        temp: inLab ? coreTemp(time) : 37,
+      });
+
+      renderer.render(scene, camera);
+
+      // ---------- KOMPOSIT 2D ----------
+      compCtx.clearRect(0, 0, W, H);
+      compCtx.drawImage(glCanvas, 0, 0);
+      // Silau terik siang + kabut panas di bawah
+      if (!inLab && !evening) {
+        const gl = compCtx.createRadialGradient(140, 160, 0, 140, 160, 900);
+        gl.addColorStop(0, 'rgba(255,245,200,0.45)');
+        gl.addColorStop(1, 'rgba(255,245,200,0)');
+        compCtx.fillStyle = gl;
+        compCtx.fillRect(0, 0, W, H);
+        const heatTint = time < 4.7 ? 0.22 : progress(time, 14, 26) * 0.18;
+        if (heatTint > 0) {
+          const vg = compCtx.createRadialGradient(540, 960, 400, 540, 960, 1200);
+          vg.addColorStop(0, 'rgba(220,38,38,0)');
+          vg.addColorStop(1, `rgba(185,28,28,${heatTint * (time < 4.7 ? 0.8 + 0.2 * Math.sin(time * 6) : 1) * 2})`);
+          compCtx.fillStyle = vg;
+          compCtx.fillRect(0, 0, W, H);
+        }
+      }
+      const activeWm = inLab ? wmLightImg : wmDarkImg;
+      if (activeWm.complete && activeWm.naturalWidth > 0) {
+        const drawH = 74;
+        const drawW = drawH * (activeWm.naturalWidth / activeWm.naturalHeight);
+        compCtx.save();
+        compCtx.globalAlpha = 0.9;
+        compCtx.drawImage(activeWm, 36, 108, drawW, drawH);
+        compCtx.restore();
+      }
+      drawChip(compCtx, '⚠️ BUKAN SEKADAR CAPEK', '#dc2626', windowFade(time, 0.3, 0.6, 4.3, 4.6));
+      drawChip(compCtx, '⏪ 30 menit sebelumnya', '#0f172a', windowFade(time, 4.85, 5.2, 6.4, 6.8));
+      drawChip(compCtx, '🕛 Pukul 12.00 · 35°C', '#f59e0b', windowFade(time, 6.9, 7.2, 8.4, 8.8), 230, '#0f172a');
+      drawChip(compCtx, '🔬 DI DALAM TUBUH OBING', '#7c3aed', windowFade(time, 29.9, 30.3, 33.0, 33.3));
+      drawChip(compCtx, '🕔 Sore hari · lebih aman', '#ea580c', windowFade(time, 68.3, 68.6, 68.9, 69.2));
+      drawChip(compCtx, '🚑 Heat stroke? Telepon 119!', '#dc2626', windowFade(time, 77.0, 77.4, 79.5, 80.0));
+      drawCallouts(compCtx, time);
+      drawSymptoms(compCtx, time);
+      drawStamp(compCtx, time);
+      if (inLab) drawThermometer(compCtx, time, coreTemp(time), windowFade(time, 33.2, 33.6, 53.0, 53.4));
+      const coolTemp = lerp(41.2, 38.9, progress(time, 60.6, 64.2));
+      drawThermometer(compCtx, time, coolTemp, windowFade(time, 60.5, 60.9, 64.2, 64.6), 175, 700, 1060);
+      drawOrganTags(compCtx, time);
+      drawFatalCard(compCtx, time);
+      drawEmergencyCard(compCtx, time);
+      drawDrinkCard(compCtx, time);
+      drawPreventCard(compCtx, time);
+      drawSubtitles(compCtx, HEAT_STROKE_SUBTITLES, time, W, H);
+      const fa = flashAlpha(time);
+      if (fa > 0) {
+        compCtx.fillStyle = `rgba(255, 255, 255, ${fa})`;
+        compCtx.fillRect(0, 0, W, H);
+      }
+    }
+
+    // =========================================================================
+    // 11. AUDIO: VOICEOVER + EFEK SUARA PROSEDURAL (ikut terekam)
+    // =========================================================================
+    let currentTime = 0;
+    let isPlaying = true;
+    let lastTs = performance.now();
+    const scrubber = document.getElementById('scrubber');
+    const timeLabel = document.getElementById('timeLabel');
+    const actLabel = document.getElementById('actLabel');
+    const playBtn = document.getElementById('playBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const audioBtn = document.getElementById('audioBtn');
+    const recordBtn = document.getElementById('recordBtn');
+
+    let audioCtx = null;
+    let audioDest = null;
+    let audioMuted = false;
+    function ensureAudioGraph() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return audioDest;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      audioDest = audioCtx.createMediaStreamDestination();
+      const srcNode = audioCtx.createMediaElementSource(voAudio);
+      const voGain = audioCtx.createGain();
+      srcNode.connect(voGain);
+      voGain.connect(audioCtx.destination);
+      voGain.connect(audioDest);
+      initSfx();
+      return audioDest;
+    }
+    function playVoiceoverFrom(t) {
+      ensureAudioGraph();
+      if (audioMuted || !voAvailable) return;
+      voAudio.currentTime = clamp(t, 0, DURATION - 0.1);
+      voAudio.play().then(() => { audioBtn.textContent = '🔊 Suara: Aktif'; }).catch(() => {});
+    }
+
+    const sfx = { ready: false };
+    let sfxVolume = 0.65;
+    let sfxPrevTime = -1;
+    function makeNoiseBuffer(seconds, brown) {
+      const len = Math.floor(audioCtx.sampleRate * seconds);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+      }
+      return buf;
+    }
+    const sfxFilter = (type, freq, q = 0.7) => {
+      const f = audioCtx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      return f;
+    };
+    const sfxGain = (v = 0) => {
+      const g = audioCtx.createGain();
+      g.gain.value = v;
+      return g;
+    };
+    const sfxOsc = (type, freq) => {
+      const o = audioCtx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      o.start();
+      return o;
+    };
+    const setP = (param, v, tc = 0.06) => param.setTargetAtTime(v, audioCtx.currentTime, tc);
+    function initSfx() {
+      if (sfx.ready || !audioCtx) return;
+      sfx.white = makeNoiseBuffer(3, false);
+      sfx.brown = makeNoiseBuffer(4, true);
+      sfx.master = sfxGain(0);
+      sfx.master.connect(audioCtx.destination);
+      sfx.master.connect(audioDest);
+      sfx.bus = audioCtx.createDynamicsCompressor();
+      sfx.bus.threshold.value = -20;
+      sfx.bus.ratio.value = 4;
+      sfx.bus.connect(sfx.master);
+      const loopLayer = (buf, filters, offset) => {
+        const g = sfxGain();
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        let node = src;
+        for (const f of filters) node = node.connect(f);
+        node.connect(g).connect(sfx.bus);
+        src.start(0, offset);
+        return g;
+      };
+      // Angin & suasana luar ruangan
+      sfx.wind = loopLayer(sfx.brown, [sfxFilter('lowpass', 500, 0.5)], 0);
+      // Dengung serangga siang hari (tonggeret)
+      sfx.cicadaF = sfxFilter('bandpass', 4200, 8);
+      sfx.cicada = loopLayer(sfx.white, [sfx.cicadaF], 1.1);
+      sfxOsc('sine', 11).connect(sfxGain(1200)).connect(sfx.cicadaF.frequency);
+      // Telinga berdenging saat linglung
+      sfx.ring = sfxGain();
+      sfxOsc('sine', 3600).connect(sfx.ring).connect(sfx.bus);
+      // Dengung "panas" di dalam tubuh
+      sfx.drone = sfxGain();
+      sfx.droneOsc = sfxOsc('sawtooth', 55);
+      sfx.droneOsc.connect(sfxFilter('lowpass', 260, 1)).connect(sfx.drone).connect(sfx.bus);
+      sfx.ready = true;
+    }
+    function sfxBurst({ peak = 0.3, dur = 0.3, type = 'lowpass', f0 = 1000, f1 = null, brown = false, delay = 0, attack = 0.005 }) {
+      const t0 = audioCtx.currentTime + delay;
+      const src = audioCtx.createBufferSource();
+      src.buffer = brown ? sfx.brown : sfx.white;
+      const f = sfxFilter(type, f0, 0.9);
+      if (f1) {
+        f.frequency.setValueAtTime(f0, t0);
+        f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      }
+      const g = sfxGain(0.0001);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f).connect(g).connect(sfx.bus);
+      src.start(t0, Math.random() * 1.5);
+      src.stop(t0 + dur + 0.05);
+    }
+    function sfxTone({ freq, freq1 = null, dur = 0.3, peak = 0.08, type = 'sine', delay = 0, attack = 0.01 }) {
+      const t0 = audioCtx.currentTime + delay;
+      const o = audioCtx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      if (freq1) o.frequency.exponentialRampToValueAtTime(freq1, t0 + dur);
+      const g = sfxGain(0.0001);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(sfx.bus);
+      o.start(t0);
+      o.stop(t0 + dur + 0.05);
+    }
+    const sfxWhoosh = (up = true, peak = 0.18, dur = 0.7) => sfxBurst({ peak, dur, type: 'bandpass', f0: up ? 300 : 3000, f1: up ? 3000 : 280, attack: dur * 0.45 });
+    const sfxStep = (peak = 0.18) => sfxBurst({ peak, dur: 0.08, type: 'lowpass', f0: 600, brown: true, attack: 0.003 });
+    const sfxBreath = (peak = 0.1, inhale = true) => sfxBurst({ peak, dur: 0.45, type: 'bandpass', f0: inhale ? 1100 : 800, f1: inhale ? 1500 : 600, attack: 0.15 });
+    const sfxHeart = (peak = 0.35) => {
+      sfxTone({ freq: 62, freq1: 40, dur: 0.14, peak, attack: 0.004 });
+      sfxTone({ freq: 58, freq1: 38, dur: 0.12, peak: peak * 0.7, attack: 0.004, delay: 0.16 });
+    };
+    const sfxRewind = () => {
+      sfxTone({ freq: 1200, freq1: 200, dur: 0.35, peak: 0.08, type: 'sawtooth' });
+      sfxWhoosh(false, 0.2, 0.35);
+    };
+    const sfxStamp = () => {
+      sfxTone({ freq: 70, freq1: 35, dur: 0.9, peak: 0.4 });
+      sfxBurst({ peak: 0.3, dur: 0.35, type: 'bandpass', f0: 2500, f1: 600, attack: 0.01 });
+    };
+    const sfxThud = () => {
+      sfxTone({ freq: 90, freq1: 40, dur: 0.35, peak: 0.45, attack: 0.003 });
+      sfxBurst({ peak: 0.3, dur: 0.25, brown: true, f0: 400, attack: 0.003 });
+    };
+    const sfxScan = (up) => {
+      sfxTone({ freq: up ? 220 : 1400, freq1: up ? 1400 : 200, dur: 1.4, peak: 0.07, attack: 0.3 });
+      sfxWhoosh(up, 0.14, 1.2);
+    };
+    const sfxWarn = () => { for (let k = 0; k < 3; k++) sfxTone({ freq: 880, dur: 0.14, peak: 0.07, type: 'square', delay: k * 0.22 }); };
+    const sfxDtmf = (d, delay) => {
+      const map = { 1: [697, 1209], 9: [852, 1477] };
+      for (const hz of map[d]) sfxTone({ freq: hz, dur: 0.16, peak: 0.06, delay, attack: 0.005 });
+    };
+    const sfxSiren = (delay = 0) => {
+      for (let k = 0; k < 4; k++) sfxTone({ freq: k % 2 ? 960 : 770, dur: 0.6, peak: 0.035, type: 'triangle', delay: delay + k * 0.6, attack: 0.05 });
+    };
+    const sfxSplash = () => sfxBurst({ peak: 0.45, dur: 1.6, type: 'bandpass', f0: 2500, f1: 900, attack: 0.05 });
+    const sfxIce = (delay) => sfxBurst({ peak: 0.15, dur: 0.12, type: 'highpass', f0: 3500, delay });
+    const sfxGulp = (delay = 0) => sfxTone({ freq: 300, freq1: 140, dur: 0.12, peak: 0.12, delay });
+    const sfxPop = (hz) => sfxTone({ freq: hz, freq1: hz * 1.5, dur: 0.14, peak: 0.06, type: 'triangle', attack: 0.005 });
+    const sfxChime = () => [523.3, 659.3, 784, 1046.5].forEach((hz, i) => sfxTone({ freq: hz, dur: 0.7, peak: 0.07, delay: i * 0.12, attack: 0.02 }));
+
+    const SFX_EVENTS = [
+      [4.65, sfxRewind],
+      [12.2, () => sfxPop(660)], [12.9, () => sfxPop(740)], [13.6, () => sfxPop(830)], [14.3, () => sfxPop(880)],
+      [22.9, () => sfxPop(440)], [23.6, () => sfxPop(415)], [24.3, () => sfxPop(392)], [25.0, () => sfxPop(370)],
+      [26.45, sfxStamp],
+      [27.15, sfxThud],
+      [29.55, () => sfxScan(true)],
+      [45.8, sfxWarn],
+      [50.0, () => sfxTone({ freq: 220, freq1: 110, dur: 1.5, peak: 0.08, type: 'triangle', attack: 0.1 })],
+      [53.35, () => sfxWhoosh(false, 0.2, 0.5)],
+      [54.8, () => { sfxDtmf(1, 0); sfxDtmf(1, 0.25); sfxDtmf(9, 0.5); }],
+      [55.6, () => sfxSiren(0)],
+      [60.5, sfxSplash],
+      [61.4, () => { sfxIce(0); sfxIce(0.25); sfxIce(0.5); sfxIce(0.75); }],
+      [66.0, () => { sfxGulp(0); sfxGulp(0.4); }],
+      [68.15, () => sfxWhoosh(true, 0.18, 0.5)],
+      [77.0, sfxChime],
+    ];
+    // Fase langkah kaki (jarak × 2.6 rad) — bunyi tiap setengah putaran
+    function stepPhase(t) {
+      if (t < 4.7) return runDist(21.8 + t * 0.35) * 2.6;
+      if (t >= EVE_START) return 1000 + eveDist(t) * 2.6;
+      return runDist(t) * 2.6;
+    }
+    let heartAcc = 0;
+    let breathAcc = 0;
+    function fireSfxEvents(prev, now) {
+      if (!sfx.ready || audioMuted || !(now > prev) || now - prev > 0.3) return;
+      for (const [t, fn] of SFX_EVENTS) if (t > prev && t <= now) fn();
+      const s = sfxState;
+      // Langkah kaki
+      if (!s.inLab && (now < COLLAPSE_T || now >= EVE_START)) {
+        const a = Math.floor(stepPhase(prev) / Math.PI);
+        const b = Math.floor(stepPhase(now) / Math.PI);
+        if (b > a && b - a < 4) sfxStep(now < 4.7 ? 0.12 : 0.16);
+      }
+      // Detak jantung (makin cepat & keras saat kepanasan / di dalam tubuh)
+      let bpm = 0;
+      if (!s.inLab && now < 29.6 && (s.breath || 0) > 0.3) bpm = lerp(110, 165, clamp(((now < 4.7 ? 22 : now) - 15) / 10, 0, 1));
+      if (s.inLab) bpm = lerp(120, 175, clamp((s.temp - 37) / 4.5, 0, 1));
+      if (now >= 53.4 && now < 64.6) bpm = 140;
+      if (bpm > 0) {
+        heartAcc += (now - prev) * bpm / 60;
+        if (heartAcc >= 1) { heartAcc -= Math.floor(heartAcc); sfxHeart(s.inLab ? 0.4 : 0.25); }
+      }
+      // Napas terengah
+      if (!s.inLab && (s.breath || 0) > 0.05 && now < COLLAPSE_T) {
+        breathAcc += (now - prev) * lerp(0.8, 1.6, s.breath);
+        if (breathAcc >= 1) { breathAcc -= 1; sfxBreath(0.05 + 0.08 * s.breath, true); sfxBreath(0.04 + 0.06 * s.breath, false); }
+      }
+    }
+    function updateSfx(time, playing) {
+      if (!sfx.ready) return;
+      const on = playing && !audioMuted;
+      setP(sfx.master.gain, on ? sfxVolume : 0, on ? 0.08 : 0.02);
+      const s = sfxState;
+      setP(sfx.wind.gain, s.inLab ? 0 : 0.05);
+      setP(sfx.cicada.gain, s.inLab ? 0 : s.evening ? 0.004 : 0.02);
+      setP(sfx.ring.gain, s.inLab ? 0 : 0.015 * (s.dizzy || 0));
+      const heatK = s.inLab ? clamp((s.temp - 37) / 4.5, 0, 1) : 0;
+      setP(sfx.drone.gain, s.inLab ? 0.05 + 0.1 * heatK : 0);
+      setP(sfx.droneOsc.frequency, 55 + heatK * 40);
+    }
+
+    // =========================================================================
+    // 12. PLAYBACK & REKAM
+    // =========================================================================
+    function getActName(t) {
+      if (t < 4.8) return '00 / Hook';
+      if (t < 12) return '01 / Lari Siang Bolong';
+      if (t < 19) return '02 / Tanda Awal';
+      if (t < 29.6) return '03 / Heat Stroke';
+      if (t < 53.4) return '04 / Di Dalam Tubuh';
+      if (t < 68.2) return '05 / Pertolongan Pertama';
+      return '06 / Pencegahan';
+    }
+    let activeRec = null;
+    let recProg = null;
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (isPlaying) {
+        if (voAvailable && !audioMuted && !voAudio.paused && !voAudio.ended && voAudio.readyState >= 2) currentTime = voAudio.currentTime;
+        else currentTime += dt;
+        if (currentTime > DURATION) {
+          if (activeRec) {
+            currentTime = DURATION;
+            stopRecording();
+          } else {
+            currentTime = 0;
+            sfxPrevTime = -1;
+            playVoiceoverFrom(0);
+          }
+        }
+      }
+      updateScene3D(currentTime);
+      if (isPlaying) fireSfxEvents(sfxPrevTime, currentTime);
+      sfxPrevTime = currentTime;
+      updateSfx(currentTime, isPlaying);
+      scrubber.value = currentTime.toFixed(2);
+      timeLabel.textContent = `${currentTime.toFixed(2)}s / ${DURATION.toFixed(1)}s`;
+      actLabel.textContent = getActName(currentTime);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    const unlockAudioOnFirstGesture = () => {
+      if (isPlaying && !audioMuted) playVoiceoverFrom(currentTime);
+      window.removeEventListener('pointerdown', unlockAudioOnFirstGesture);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnFirstGesture);
+    audioBtn.onclick = () => {
+      audioMuted = !audioMuted;
+      if (audioMuted) {
+        voAudio.pause();
+        audioBtn.textContent = '🔇 Suara: Mati';
+      } else {
+        audioBtn.textContent = '🔊 Suara: Aktif';
+        if (isPlaying) playVoiceoverFrom(currentTime);
+      }
+    };
+    playBtn.onclick = () => {
+      isPlaying = !isPlaying;
+      playBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      if (isPlaying) playVoiceoverFrom(currentTime);
+      else voAudio.pause();
+    };
+    restartBtn.onclick = () => {
+      currentTime = 0;
+      sfxPrevTime = -1;
+      isPlaying = true;
+      playBtn.textContent = 'Pause';
+      playVoiceoverFrom(0);
+    };
+    scrubber.oninput = () => {
+      currentTime = Number(scrubber.value);
+      voAudio.currentTime = currentTime;
+    };
+    document.querySelectorAll('.markers button').forEach((btn) => {
+      btn.onclick = () => {
+        currentTime = Number(btn.dataset.t);
+        isPlaying = true;
+        playBtn.textContent = 'Pause';
+        playVoiceoverFrom(currentTime);
+      };
+    });
+    const sfxVol = document.getElementById('sfxVol');
+    const sfxVolLabel = document.getElementById('sfxVolLabel');
+    sfxVol.oninput = () => {
+      sfxVolume = Number(sfxVol.value) / 100;
+      sfxVolLabel.textContent = `${sfxVol.value}%`;
+    };
+
+    const lockDuringRec = [playBtn, restartBtn, audioBtn, scrubber, ...document.querySelectorAll('.markers button')];
+    function stopRecording() {
+      if (activeRec && activeRec.state === 'recording') activeRec.stop();
+    }
+    recordBtn.onclick = () => {
+      recordBtn.disabled = true;
+      lockDuringRec.forEach((el) => { el.disabled = true; });
+      audioMuted = false;
+      audioBtn.textContent = '🔊 Suara: Aktif';
+      currentTime = 0;
+      sfxPrevTime = -1;
+      isPlaying = true;
+      playBtn.textContent = 'Pause';
+      statusBox.textContent = `Merekam video 3D + ${voAvailable ? 'voiceover + ' : ''}efek suara real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
+      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'heat-stroke-obing-3d.webm', getTime: () => currentTime });
+      const videoStream = compCanvas.captureStream(30);
+      const dest = ensureAudioGraph();
+      const tracks = [...videoStream.getVideoTracks()];
+      if (dest && dest.stream.getAudioTracks().length > 0) tracks.push(...dest.stream.getAudioTracks());
+      const combinedStream = new MediaStream(tracks);
+      playVoiceoverFrom(0);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      const rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      rec.onstop = () => {
+        voAudio.pause();
+        isPlaying = false;
+        playBtn.textContent = 'Play';
+        recProg.finishing();
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'heat-stroke-obing-3d.webm';
+        a.click();
+        activeRec = null;
+        recordBtn.disabled = false;
+        lockDuringRec.forEach((el) => { el.disabled = false; });
+        recProg.done();
+        statusBox.textContent = `Selesai! File heat-stroke-obing-3d.webm (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
+      };
+      activeRec = rec;
+      rec.start(1000);
+      setTimeout(stopRecording, DURATION * 1000 + 3000);
+    };
+  </script>
+</body>
+</html>

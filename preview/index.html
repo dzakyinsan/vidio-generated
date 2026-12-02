@@ -234,9 +234,17 @@
     </div>
 
     <div>
-      <p class="meta" style="margin-bottom: 6px;">Mode Full 3D (Three.js WebGL):</p>
-      <a href="/preview/road3d.html" style="display:block;text-align:center;background:#0d9488;color:#fff;padding:9px 14px;border-radius:8px;font-weight:700;font-size:13px;text-decoration:none;margin-bottom:7px;">🛣️ Buka 3D Jalan Aspal (Three.js)</a>
-      <a href="/studio3d" style="display:block;text-align:center;background:#7c3aed;color:#fff;padding:9px 14px;border-radius:8px;font-weight:700;font-size:13px;text-decoration:none;">✨ Buka Studio 3D Mesin (Three.js)</a>
+      <p class="meta" style="margin-bottom: 6px;">Konten Full 3D (Three.js WebGL):</p>
+      <select id="scene3dSelect" onchange="if (this.value) window.location.href = this.value;">
+        <option value="" selected disabled>-- Pilih Adegan 3D --</option>
+        <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke Saat Olahraga</option>
+        <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi Bertumpuk</option>
+        <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+        <option value="/preview/ev3d.html">🚗 3D Mobil Listrik (Pixar EV)</option>
+        <option value="/preview/tile3d.html">🏠 3D Lantai Kamar Popping</option>
+        <option value="/preview/road3d.html">🛣️ 3D Jalan Aspal Berlubang</option>
+        <option value="/studio3d">✨ Studio 3D Mesin</option>
+      </select>
     </div>
 
     <div>

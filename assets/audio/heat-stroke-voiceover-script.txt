@@ -1,0 +1,71 @@
+================================================================
+SCRIPT VOICEOVER — JANGAN ABAIKAN TANDA HEAT STROKE SAAT BEROLAHRAGA (80 DETIK)
+Pemeran: Obing
+================================================================
+Gaya bicara : Hook serius & menggugah, bercerita di bagian Obing, tegang saat ambruk,
+              edukatif-tenang di penjelasan tubuh, tegas & jelas di pertolongan pertama
+Sinkron     : preview/heatstroke3d.html & src/scenes/heatStrokeSubtitles.js
+
+----------------------------------------------------------------
+1. VERSI SIAP PASTE KE ELEVENLABS (Multilingual v2, Speed ~1.03)
+----------------------------------------------------------------
+Kamu mungkin berpikir ini hanya kelelahan biasa, padahal bisa menjadi kondisi yang mengancam nyawa. <break time="0.3s" />
+Siang itu, jam dua belas, Obing lari keliling lapangan di bawah terik matahari. <break time="0.2s" />
+Botol minumnya ketinggalan. "Ah, tanggung, satu putaran lagi!" <break time="0.2s" />
+Keringatnya bercucuran, kepala mulai pusing, otot kram... <break time="0.2s" />
+Ini tanda awal: kelelahan akibat panas, atau heat exhaustion. <break time="0.2s" />
+Tapi Obing terus memaksa. Lalu... langkahnya mulai sempoyongan. <break time="0.2s" />
+Ia linglung, bicaranya ngelantur, kulitnya merah dan panas. <break time="0.2s" />
+Ini sudah heat stroke! Kondisi gawat darurat. <break time="0.3s" />
+Apa yang terjadi di dalam tubuhnya? Yuk kita lihat. <break time="0.2s" />
+Saat berolahraga, otot menghasilkan banyak panas. Normalnya, tubuh membuangnya lewat keringat yang menguap. <break time="0.2s" />
+Tapi di udara panas dan lembap, keringat sulit menguap. Ditambah kurang minum, keringat pun berkurang. <break time="0.2s" />
+Panas terus menumpuk, suhu inti tubuh bisa tembus di atas empat puluh derajat Celsius! <break time="0.2s" />
+Pusat pengatur suhu di otak kewalahan. Otak, jantung, ginjal, dan hati mulai rusak. <break time="0.2s" />
+Tanpa pertolongan cepat, heat stroke bisa berakibat fatal. <break time="0.3s" />
+Jadi, apa yang harus dilakukan? Pertama, segera telepon seratus sembilan belas atau seratus dua belas. <break time="0.2s" />
+Pindahkan ke tempat teduh, lalu lepaskan pakaian yang berlebih. <break time="0.2s" />
+Dinginkan secepatnya: siram atau rendam dengan air dingin, kompres es di leher, ketiak, dan lipatan paha. <break time="0.2s" />
+Kalau masih sadar, beri minum sedikit-sedikit. Kalau tidak sadar, jangan diberi minum. <break time="0.3s" />
+Mencegahnya mudah: minum cukup sebelum, saat, dan sesudah olahraga, dan hindari jam sepuluh sampai jam empat sore. <break time="0.2s" />
+Pakai baju tipis, dan kalau mulai pusing atau mual, berhenti. Jangan dipaksa! <break time="0.3s" />
+Follow untuk tips kesehatan lainnya!
+
+----------------------------------------------------------------
+2. PATOKAN WAKTU (detik) — sesuaikan bila hasil ElevenLabs bergeser
+----------------------------------------------------------------
+ 0.1  HOOK: Kamu mungkin berpikir ini hanya kelelahan biasa...
+ 4.8  Siang itu, jam dua belas...
+ 8.4  Botol minumnya ketinggalan...
+12.0  Keringatnya bercucuran...
+15.6  Ini tanda awal...
+19.0  Tapi Obing terus memaksa...
+22.8  Ia linglung...
+26.4  Ini sudah heat stroke!...
+29.6  Apa yang terjadi di dalam tubuhnya?...
+33.4  Saat berolahraga, otot menghasilkan banyak panas...
+37.6  Tapi di udara panas dan lembap...
+41.8  Panas terus menumpuk...
+45.8  Pusat pengatur suhu di otak kewalahan...
+50.0  Tanpa pertolongan cepat...
+53.4  Jadi, apa yang harus dilakukan?...
+56.8  Pindahkan ke tempat teduh...
+60.4  Dinginkan secepatnya...
+64.6  Kalau masih sadar...
+68.2  Mencegahnya mudah...
+72.6  Pakai baju tipis...
+76.8  Follow untuk tips kesehatan lainnya!
+
+----------------------------------------------------------------
+CATATAN FAKTA (untuk caption / deskripsi):
+- Heat exhaustion (tahap awal): keringat berlebih, pusing, kram otot, mual, lemas.
+- Heat stroke: suhu inti tubuh > 40°C + gangguan otak (linglung, bicara ngelantur,
+  sempoyongan, kejang, pingsan). Kulit panas & merah, bisa kering ATAU masih berkeringat.
+- Pertolongan pertama: telepon 119 (ambulans/PSC) atau 112, pindah ke tempat teduh,
+  lepas pakaian berlebih, dinginkan secepatnya (rendam/siram air dingin, kompres es di
+  leher, ketiak, lipatan paha). Beri minum hanya bila sadar penuh; jika tidak sadar,
+  jangan diberi minum & baringkan miring.
+- Video ini edukasi umum, bukan pengganti saran medis.
+
+Simpan file hasil ElevenLabs ke: assets/audio/voiceover-heat-stroke.mp3
+================================================================

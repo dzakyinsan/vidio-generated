@@ -90,6 +90,17 @@
       font-size: 12px;
       color: #93c5fd;
     }
+    select.scene3d-select {
+      width: 100%;
+      background: #0b1120;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
   </style>
   <script type="importmap">
     {
@@ -131,11 +142,24 @@
       Siap! Kamera 3D berputar otomatis mengelilingi mesin.
     </div>
 
-    <a href="/" class="btn secondary">← Kembali ke Studio 2D</a>
+    <div>
+      <p class="meta" style="margin-bottom: 6px;">Konten 3D (Three.js):</p>
+      <select class="scene3d-select" onchange="if (this.value) window.location.href = this.value;">
+        <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke Saat Olahraga</option>
+        <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi Bertumpuk</option>
+        <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+        <option value="/preview/ev3d.html">🚗 3D Mobil Listrik (Pixar EV)</option>
+        <option value="/preview/tile3d.html">🏠 3D Lantai Kamar Popping</option>
+        <option value="/preview/road3d.html">🛣️ 3D Jalan Aspal Berlubang</option>
+        <option value="/studio3d" selected>✨ Studio 3D Mesin</option>
+        <option value="/2d">🎬 Studio 2D &amp; Export MP4</option>
+      </select>
+    </div>
   </div>
 
   <script type="module">
     import * as THREE from 'three';
+    import { startRecordProgress } from '/src/engine/recordProgress.js';
     import { drawSubtitles } from '/src/engine/subtitle.js';
 
     const W = 1080;
@@ -619,6 +643,7 @@
       isPlaying = true;
       playBtn.textContent = 'Pause';
       statusBox.textContent = 'Merekam 15 detik video 3D langsung dari GPU browser...';
+      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'mesin-3d-threejs' });
 
       const stream = compCanvas.captureStream(30);
       const mime = MediaRecorder.isTypeSupported('video/mp4;codecs=avc1')
@@ -630,6 +655,7 @@
 
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
       recorder.onstop = () => {
+        prog.finishing();
         const blob = new Blob(chunks, { type: mime });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -638,6 +664,7 @@
         a.click();
         recordBtn.disabled = false;
         statusBox.textContent = `Selesai! File mesin-3d-threejs.${ext} sudah terunduh.`;
+        prog.done();
       };
 
       recorder.start();

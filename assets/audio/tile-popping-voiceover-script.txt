@@ -1,0 +1,24 @@
+================================================================
+SCRIPT VOICEOVER — LANTAI KAMAR MENGGELEMBUNG, TERANGKAT & KELUAR DEBU (72 DETIK)
+================================================================
+Gaya bicara : Santai, jelas, sedikit dramatis di momen "Krak!" & edukatif
+Sinkron     : src/scenes/tilePopping.js & src/scenes/tilePoppingSubtitles.js
+
+----------------------------------------------------------------
+1. VERSI SIAP PASTE KE ELEVENLABS (Multilingual v2, Speed ~1.02)
+----------------------------------------------------------------
+Awalnya lantai keramik kamar kelihatan rapi dan rata. <break time="0.2s" />
+Tapi begitu diinjak, kok bunyi kopong... dan tiba-tiba keluar debu halus dari sela nat? Hati-hati, itu tanda lantai mau terangkat! <break time="0.3s" />
+Penyebab pertama: adukan semen di bawah keramik tidak merata. Pemasangan sistem totol menyisakan rongga udara kopong di bawahnya. Lama-kelamaan semen yang kering dan rapuh hancur menjadi debu, lalu terpompa keluar lewat sela nat setiap kali kamu menginjaknya! <break time="0.3s" />
+Penyebab kedua: suhu ruangan yang berubah membuat keramik memuai. Karena jarak nat terlalu rapat, keramik saling mendorong keras ke samping. Tekanan terus menumpuk tanpa ruang gerak... <break time="0.3s" />
+Krak! Keramik akhirnya menggelembung dan terangkat ke atas! Fenomena ini disebut tile popping — sering bikin kaget karena bunyinya keras, dan kalau dibiarkan bisa pecah melukai kaki. <break time="0.4s" />
+Solusinya: pertama, bongkar keramik yang terangkat lalu bersihkan seluruh debu semen lama sampai tuntas. <break time="0.2s" />
+Kedua, gunakan semen perekat khusus keramik yang fleksibel, lalu oleskan merata full-bed memakai roskam bergerigi agar nol persen rongga kopong. <break time="0.3s" />
+Ketiga, beri jarak nat minimal dua sampai tiga milimeter memakai spacer, lalu isi dengan nat fleksibel supaya keramik punya ruang muai yang aman. <break time="0.3s" />
+Hasilnya? Lantai kamar kembali rata, kokoh, dan bebas debu! <break time="0.3s" />
+Follow untuk fakta bangunan menarik lainnya!
+
+----------------------------------------------------------------
+CATATAN:
+Simpan file hasil ElevenLabs ke: assets/audio/voiceover-tile-popping.mp3
+================================================================

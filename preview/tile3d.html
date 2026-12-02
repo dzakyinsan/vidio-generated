@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bedah 3D: Lantai Keramik Popping & Keluar Debu (Three.js)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #070b14;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 20px;
+    }
+    .stage {
+      position: relative;
+      height: 90vh;
+      aspect-ratio: 9 / 16;
+      background: #080f1e;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      border: 1px solid #1e293b;
+    }
+    #compositeCanvas { width: 100%; height: 100%; display: block; }
+    .panel {
+      width: 360px;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    h1 { font-size: 18px; font-weight: 800; line-height: 1.3; }
+    .badge {
+      display: inline-block;
+      background: #0284c7;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 99px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .meta { font-size: 13px; color: #94a3b8; line-height: 1.45; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, a.btn {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      text-decoration: none;
+      text-align: center;
+    }
+    button:hover, a.btn:hover { background: #0369a1; }
+    button.secondary, a.btn.secondary { background: #1f2937; color: #e2e8f0; }
+    button.secondary:hover, a.btn.secondary:hover { background: #374151; }
+    button.export { background: #16a34a; flex: 1; }
+    button.export:hover { background: #15803d; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .markers { display: flex; flex-direction: column; gap: 6px; }
+    .markers button { text-align: left; background: #1e293b; font-weight: 500; padding: 7px 11px; }
+    .markers button:hover { background: #334155; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .status-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #7dd3fc;
+    }
+    select.scene3d-select {
+      width: 100%;
+      background: #0b1120;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="compositeCanvas" width="1080" height="1920"></canvas>
+  </div>
+
+  <div class="panel">
+    <div>
+      <h1>Bedah 3D: Lantai Popping <span class="badge">ARSITEKTUR 3D</span></h1>
+      <p class="meta">Gaya bedah lapisan 3D studio gelap: Lempeng Keramik + Nat, Adukan Semen Pasir berretak, Cor Beton + Besi Tulangan 3D, serta callout garis penunjuk detail di setiap babak.</p>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn">Pause</button>
+      <button id="restartBtn" class="secondary">Restart</button>
+    </div>
+
+    <div>
+      <input id="scrubber" type="range" min="0" max="72" step="0.01" value="0" />
+      <div class="time-row">
+        <span id="timeLabel">0.00s / 72.0s</span>
+        <span id="actLabel">01 / Gejala Debu</span>
+      </div>
+    </div>
+
+    <div class="markers">
+      <button data-t="0">01 / Gejala — Diinjak Kopong & Keluar Debu (0s)</button>
+      <button data-t="14.2">02 / Bedah 3 Lapisan + Besi Tulangan (14s)</button>
+      <button data-t="25.5">03 / Pemuaian Panas & Nat Rapat (25.5s)</button>
+      <button data-t="36.0">04 / Tile Popping — Terangkat & Pecah (36s)</button>
+      <button data-t="46.0">05 / Solusi — Bongkar, Roskam & Spacer (46s)</button>
+    </div>
+
+    <div class="controls">
+      <button id="recordBtn" class="export">Rekam & Download Video 3D (72s)</button>
+    </div>
+    <div class="status-box" id="statusBox">
+      Siap! Callout informasi 3D otomatis mengikuti titik lapisan secara presisi.
+    </div>
+
+    <div>
+      <p class="meta" style="margin-bottom: 6px;">Konten 3D (Three.js):</p>
+      <select class="scene3d-select" onchange="if (this.value) window.location.href = this.value;">
+        <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke Saat Olahraga</option>
+        <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi Bertumpuk</option>
+        <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+        <option value="/preview/ev3d.html">🚗 3D Mobil Listrik (Pixar EV)</option>
+        <option value="/preview/tile3d.html" selected>🏠 3D Lantai Kamar Popping</option>
+        <option value="/preview/road3d.html">🛣️ 3D Jalan Aspal Berlubang</option>
+        <option value="/studio3d">✨ Studio 3D Mesin</option>
+        <option value="/2d">🎬 Studio 2D &amp; Export MP4</option>
+      </select>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { startRecordProgress } from '/src/engine/recordProgress.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { TILE_POPPING_SUBTITLES } from '/src/scenes/tilePoppingSubtitles.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp, progress } from '/src/engine/math.js';
+
+    const W = 1080;
+    const H = 1920;
+    const DURATION = 72;
+
+    const voAudio = new Audio('/assets/audio/voiceover-tile-popping.mp3');
+    voAudio.preload = 'auto';
+
+    // 1. WebGLRenderer 3D Asli (Three.js)
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = W;
+    glCanvas.height = H;
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas: glCanvas,
+      antialias: true,
+      preserveDrawingBuffer: true,
+    });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const compCanvas = document.getElementById('compositeCanvas');
+    const compCtx = compCanvas.getContext('2d');
+    const wmLightImg = new Image();
+    wmLightImg.src = '/assets/images/watermark-light.png';
+    const wmDarkImg = new Image();
+    wmDarkImg.src = '/assets/images/watermark-dark.png';
+
+    // 2. Scene Transisi Mulus: Kamar Tidur Hangat (Awal & Akhir) <-> Mode Bedah 3D Studio Gelap (Tengah!)
+    const scene = new THREE.Scene();
+    const bgRoom = new THREE.Color(0xefe6d5);
+    const bgXray = new THREE.Color(0x0b1324);
+    scene.background = bgRoom.clone();
+    scene.fog = new THREE.FogExp2(0xefe6d5, 0.015);
+    const camera = new THREE.PerspectiveCamera(35, W / H, 0.1, 100);
+
+    // Pencahayaan Studio 3-Titik Bersih
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95));
+
+    const keyLight = new THREE.DirectionalLight(0xfff9ee, 2.2);
+    keyLight.position.set(5, 11, 9);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    rimLight.position.set(-7, 6, -5);
+    scene.add(rimLight);
+
+    const warmHeatLight = new THREE.PointLight(0xf97316, 0, 12);
+    warmHeatLight.position.set(0, 1.8, 1.8);
+    scene.add(warmHeatLight);
+
+    // =========================================================================
+    // 3. TEKSTUR PBR REALISTIS (Keramik Krem, Adukan Semen Pasir Berretak, Cor Beton Agregat)
+    // =========================================================================
+    function makeTex(size, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+      drawFn(g, size);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 1. Keramik Porselen/Granit Krem-Putih Halus
+    const tileTopMap = makeTex(512, (g, s) => {
+      g.fillStyle = '#f6f1e7';
+      g.fillRect(0, 0, s, s);
+      for (let v = 0; v < 7; v++) {
+        g.strokeStyle = 'rgba(190, 178, 160, 0.22)';
+        g.lineWidth = 2;
+        g.beginPath();
+        let x = (v * 78) % s;
+        g.moveTo(x, 0);
+        for (let y = 0; y <= s; y += 32) {
+          x += Math.sin(y * 0.02 + v * 2) * 14;
+          g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+    }, 1, 1.6, true);
+
+    const tileSideMap = makeTex(256, (g, s) => {
+      g.fillStyle = '#e6dccb'; // bodi biskuit keramik
+      g.fillRect(0, 0, s, s);
+      g.fillStyle = '#ffffff'; // glasur atas tipis
+      g.fillRect(0, 0, s, 44);
+    }, 1, 1, true);
+
+    // 2. Adukan Semen Pasir Krem-Abu Berbutir + Retakan Penyusutan (Persis Referensi!)
+    const mortarSandMap = makeTex(512, (g, s) => {
+      g.fillStyle = '#cfc5b4';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 6500; i++) {
+        const x = (i * 73) % s, y = (i * 127) % s;
+        g.fillStyle = i % 4 === 0 ? 'rgba(130,115,95,0.45)' : i % 3 === 0 ? 'rgba(245,240,230,0.42)' : 'rgba(175,162,144,0.4)';
+        g.fillRect(x, y, 2 + (i % 4), 2 + (i % 3));
+      }
+      // Garis retak halus penyusutan semen pasir
+      g.strokeStyle = 'rgba(105, 86, 65, 0.52)';
+      g.lineWidth = 3;
+      for (const cx of [140, 370]) {
+        g.beginPath();
+        g.moveTo(cx - 20, 0);
+        g.lineTo(cx + 25, s * 0.38);
+        g.lineTo(cx - 10, s * 0.72);
+        g.lineTo(cx + 12, s);
+        g.stroke();
+      }
+    }, 3.5, 1, true);
+
+    // 3. Cor Beton Keras + Kerikil Agregat Hitam-Putih (Persis Referensi!)
+    const concreteMap = makeTex(512, (g, s) => {
+      g.fillStyle = '#6c7480';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 4000; i++) {
+        g.fillStyle = i % 2 === 0 ? 'rgba(45,52,62,0.22)' : 'rgba(180,188,198,0.2)';
+        g.fillRect((i * 59) % s, (i * 101) % s, 3, 3);
+      }
+      // Kerikil agregat oval besar & kecil (abu gelap & terang)
+      for (let p = 0; p < 85; p++) {
+        const px = (p * 113) % s;
+        const py = (p * 71) % s;
+        g.fillStyle = p % 3 === 0 ? '#374151' : p % 3 === 1 ? '#9ca3af' : '#cbd5e1';
+        g.beginPath();
+        g.ellipse(px, py, 6 + (p % 12), 4 + (p % 7), (p % 6) * 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+    }, 3.2, 1.1, true);
+
+    const roughBump = makeTex(256, (g, s) => {
+      g.fillStyle = '#808080';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 3800; i++) {
+        const v = 60 + ((i * 41) % 140);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect((i * 61) % s, (i * 97) % s, 3, 3);
+      }
+    }, 4, 1.5, false);
+
+    // 4. Tekstur Semen Perekat Fleksibel (Tile Adhesive Abu Gelap Polimer Basah)
+    const adhesiveMap = makeTex(256, (g, s) => {
+      g.fillStyle = '#4b5563';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 3200; i++) {
+        g.fillStyle = i % 2 === 0 ? 'rgba(30,36,44,0.38)' : 'rgba(130,142,156,0.32)';
+        g.fillRect((i * 47) % s, (i * 83) % s, 2, 2);
+      }
+    }, 4, 1.5, true);
+
+    // =========================================================================
+    // 4. MODEL BEDAH 3D: 3 LAPISAN UTAMA LANTAI + BESI TULANGAN 3D!
+    // =========================================================================
+    const SLAB_W = 16;
+    const SLAB_D = 5.2;
+
+    // LAPISAN 3 (BAWAH): COR BETON & TULANGAN BESI (y = -2.85 .. -1.25)
+    const concreteSlab = new THREE.Mesh(
+      new THREE.BoxGeometry(SLAB_W, 1.6, SLAB_D),
+      new THREE.MeshStandardMaterial({ map: concreteMap, bumpMap: roughBump, bumpScale: 0.08, roughness: 0.88 }),
+    );
+    concreteSlab.position.set(0, -2.05, 0);
+    concreteSlab.receiveShadow = true;
+    scene.add(concreteSlab);
+
+    // Batang Besi Tulangan Silinder 3D (Steel Rebar) mencuat rapi di potongan depan cor beton!
+    const rebarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.32 });
+    for (let rx = -5.4; rx <= 5.4; rx += 1.8) {
+      const rebar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, SLAB_D + 0.38, 16), rebarMat);
+      rebar.rotation.x = Math.PI / 2;
+      rebar.position.set(rx, -2.25, 0.08);
+      rebar.castShadow = true;
+      scene.add(rebar);
+    }
+
+    // LAPISAN 2A (TENGAH — SEBELUM SOLUSI): ADUKAN SEMEN PASIR + RONGGA KOPONG & DEBU!
+    const badMortarGroup = new THREE.Group();
+    const mortarMat = new THREE.MeshStandardMaterial({ map: mortarSandMap, bumpMap: roughBump, bumpScale: 0.09, roughness: 0.92 });
+    const leftMortar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.98, SLAB_D), mortarMat);
+    leftMortar.position.set(-4.6, -0.76, 0);
+    const rightMortar = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.98, SLAB_D), mortarMat);
+    rightMortar.position.set(4.6, -0.76, 0);
+    const midBackMortar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.98, SLAB_D - 1.4), mortarMat);
+    midBackMortar.position.set(0, -0.76, -0.7);
+    const midBottomMortar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 1.4), mortarMat);
+    midBottomMortar.position.set(0, -1.04, SLAB_D / 2 - 0.7);
+    badMortarGroup.add(leftMortar, rightMortar, midBackMortar, midBottomMortar);
+
+    // Rongga kopong & serbuk debu kering di tengah atas adukan semen pasir!
+    const dustDebrisGroup = new THREE.Group();
+    const dustMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 1.0 });
+    for (let k = 0; k < 26; k++) {
+      const g = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055 + (k % 3) * 0.02, 0), dustMat);
+      g.position.set(-1.05 + (k % 13) * 0.17, -0.78 + (k % 2) * 0.04, SLAB_D / 2 - 0.25 - Math.floor(k / 13) * 0.4);
+      dustDebrisGroup.add(g);
+    }
+    badMortarGroup.add(dustDebrisGroup);
+    scene.add(badMortarGroup);
+
+    // LAPISAN 2B (SOLUSI): SEMEN PEREKAT FLEKSIBEL (TILE ADHESIVE) FULL-BED + GERIGI ROSKAM 3D!
+    const fullBedGroup = new THREE.Group();
+    const wetAdhMat = new THREE.MeshPhysicalMaterial({
+      map: adhesiveMap,
+      bumpMap: roughBump,
+      bumpScale: 0.06,
+      roughness: 0.44,
+      clearcoat: 0.25,
+    });
+    const adhBase = new THREE.Mesh(new THREE.BoxGeometry(SLAB_W, 0.76, SLAB_D), wetAdhMat);
+    adhBase.position.set(0, -0.87, 0);
+    fullBedGroup.add(adhBase);
+    for (let gx = -6.8; gx <= 6.8; gx += 0.26) {
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, SLAB_D), wetAdhMat);
+      ridge.position.set(gx, -0.38, 0);
+      fullBedGroup.add(ridge);
+    }
+    fullBedGroup.scale.x = 0.001;
+    fullBedGroup.visible = false;
+    scene.add(fullBedGroup);
+
+    // LAPISAN 1 (ATAS): LEMPENG KERAMIK PORSELEN/GRANIT + NAT (y = -0.27 .. 0.0)
+    const tileTopMat = new THREE.MeshPhysicalMaterial({
+      map: tileTopMap,
+      roughness: 0.16,
+      metalness: 0.02,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.14,
+    });
+    const tileSideMat = new THREE.MeshStandardMaterial({ map: tileSideMap, roughness: 0.65 });
+    const tileMaterials = [tileSideMat, tileSideMat, tileTopMat, tileSideMat, tileSideMat, tileSideMat];
+
+    const TILE_W = 2.45;
+    const tiles = [];
+    for (let i = 0; i < 6; i++) {
+      const tx = -6.35 + i * 2.54;
+      const isLeftCenter = i === 2;
+      const isRightCenter = i === 3;
+      const pivot = new THREE.Group();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_W, 0.27, SLAB_D), tileMaterials);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      if (isLeftCenter) {
+        pivot.position.set(tx - TILE_W / 2, -0.135, 0);
+        mesh.position.set(TILE_W / 2, 0, 0);
+      } else if (isRightCenter) {
+        pivot.position.set(tx + TILE_W / 2, -0.135, 0);
+        mesh.position.set(-TILE_W / 2, 0, 0);
+      } else {
+        pivot.position.set(tx, -0.135, 0);
+      }
+      pivot.add(mesh);
+      scene.add(pivot);
+      tiles.push({ pivot, isLeftCenter, isRightCenter });
+    }
+
+    // Alat Solusi 3D: Sapu Pembersih, Roskam Bergerigi, Spacer (+) Biru, & Nat Fleksibel Toska!
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+    const broomGroup = new THREE.Group();
+    const bStick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 10), woodMat);
+    bStick.position.set(0, 1.25, 0);
+    const bHead = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    bHead.position.set(0, 0.14, 0);
+    broomGroup.add(bStick, bHead);
+    broomGroup.position.set(0, -0.8, 1.8);
+    broomGroup.visible = false;
+    scene.add(broomGroup);
+
+    const trowelGroup = new THREE.Group();
+    const trBlade = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 1.35), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.75, roughness: 0.25 }));
+    const trHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 10), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    trHandle.rotation.z = Math.PI / 2;
+    trHandle.position.set(0, 0.24, 0);
+    trowelGroup.add(trBlade, trHandle);
+    trowelGroup.position.set(-2.2, -0.25, 1.7);
+    trowelGroup.rotation.z = -0.26;
+    trowelGroup.visible = false;
+    scene.add(trowelGroup);
+
+    const spacerGroup = new THREE.Group();
+    const spacerMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45 });
+    for (const nx of [-2.54, 0.0, 2.54]) {
+      const plus = new THREE.Group();
+      plus.add(
+        new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.48), spacerMat),
+        new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.3, 0.1), spacerMat),
+      );
+      plus.position.set(nx, 0.12, SLAB_D / 2 - 0.55);
+      spacerGroup.add(plus);
+    }
+    spacerGroup.visible = false;
+    scene.add(spacerGroup);
+
+    const groutGroup = new THREE.Group();
+    const groutMat = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.4 });
+    for (const nx of [-2.54, 0.0, 2.54]) {
+      const gr = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, SLAB_D), groutMat);
+      gr.position.set(nx, -0.135, 0);
+      groutGroup.add(gr);
+    }
+    groutGroup.visible = false;
+    scene.add(groutGroup);
+
+    // Panah 3D Pemuaian Panas (➡ ⬅)
+    const arrowGroup = new THREE.Group();
+    const arrowMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.65 });
+    const leftArrow = new THREE.Group();
+    const laCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 16), arrowMat);
+    laCone.rotation.z = -Math.PI / 2;
+    laCone.position.x = 0.35;
+    const laShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.6, 12), arrowMat);
+    laShaft.rotation.z = Math.PI / 2;
+    leftArrow.add(laCone, laShaft);
+    leftArrow.position.set(-1.5, 0.38, SLAB_D / 2 - 0.3);
+    const rightArrow = leftArrow.clone();
+    rightArrow.rotation.y = Math.PI;
+    rightArrow.position.set(1.5, 0.38, SLAB_D / 2 - 0.3);
+    arrowGroup.add(leftArrow, rightArrow);
+    arrowGroup.visible = false;
+    scene.add(arrowGroup);
+
+    // Semburan Debu Semen 3D (24 Partikel)
+    const dustPuffs = [];
+    const puffMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 1.0, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 24; i++) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), puffMat.clone());
+      p.visible = false;
+      scene.add(p);
+      dustPuffs.push(p);
+    }
+
+    // =========================================================================
+    // 4B. KAMAR TIDUR 3D & KARAKTER PENGHUNI (Tampil di Awal & Akhir — Fade-out saat Mode Bedah 3D!)
+    // =========================================================================
+    const bedroomGroup = new THREE.Group();
+    const bWall = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 9.5, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xf5ede0, roughness: 0.9 }),
+    );
+    bWall.position.set(0, 4.75, -SLAB_D / 2 - 0.15);
+    bWall.receiveShadow = true;
+    const bPlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 0.28, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 }),
+    );
+    bPlinth.position.set(0, 0.14, -SLAB_D / 2 + 0.06);
+    const bWin = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 2.5, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.25 }),
+    );
+    bWin.position.set(0, 3.6, -SLAB_D / 2 + 0.06);
+    const bCurtainMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.85 });
+    const bCurtL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.95, 0.18), bCurtainMat);
+    bCurtL.position.set(-1.62, 3.55, -SLAB_D / 2 + 0.16);
+    const bCurtR = bCurtL.clone();
+    bCurtR.position.x = 1.62;
+
+    // Ranjang kiri & Nakas kanan
+    const bedWood = new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.7 });
+    const bBedFrame = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.55, 2.6), bedWood);
+    bBedFrame.position.set(-4.3, 0.32, -0.9);
+    const bMattress = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.42, 2.45), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    bMattress.position.set(-4.3, 0.78, -0.9);
+    const bBlanket = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 2.52), new THREE.MeshStandardMaterial({ color: 0x3b82f6 }));
+    bBlanket.position.set(-3.8, 0.79, -0.9);
+    const bCabinet = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 1.05), bedWood);
+    bCabinet.position.set(4.1, 0.55, -1.2);
+    const bLamp = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.46, 16), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 0.35 }));
+    bLamp.position.set(4.1, 1.55, -1.2);
+
+    // Karakter 3D Penghuni Kamar (melangkah & menginjak keramik tengah di Babak 1 & Uji Akhir!)
+    const charGroup = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c298, roughness: 0.65 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.7 });
+    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.8 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.18, 0.78, 0);
+    const lLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.48, 8, 12), jeansMat);
+    lLeg.position.set(0, -0.34, 0);
+    const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.38), shoeMat);
+    lShoe.position.set(0, -0.7, 0.06);
+    leftLegPivot.add(lLeg, lShoe);
+
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.18, 0.78, 0);
+    const rLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.48, 8, 12), jeansMat);
+    rLeg.position.set(0, -0.34, 0);
+    const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.38), shoeMat);
+    rShoe.position.set(0, -0.7, 0.06);
+    rightLegPivot.add(rLeg, rShoe);
+
+    const cTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.42, 10, 16), shirtMat);
+    cTorso.position.set(0, 1.12, 0);
+    cTorso.castShadow = true;
+    const cHead = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 20), skinMat);
+    cHead.position.set(0, 1.8, 0);
+    cHead.castShadow = true;
+    const cHair = new THREE.Mesh(new THREE.SphereGeometry(0.38, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), new THREE.MeshStandardMaterial({ color: 0x2b1b17 }));
+    cHair.position.set(0, 1.84, -0.02);
+    charGroup.add(leftLegPivot, rightLegPivot, cTorso, cHead, cHair);
+    for (const ex of [-0.12, 0.12]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+      eye.position.set(ex, 1.82, 0.33);
+      charGroup.add(eye);
+    }
+    charGroup.position.set(2.5, 0, 0.85);
+    charGroup.rotation.y = -0.35;
+
+    bedroomGroup.add(bWall, bPlinth, bWin, bCurtL, bCurtR, bBedFrame, bMattress, bBlanket, bCabinet, bLamp, charGroup);
+    scene.add(bedroomGroup);
+
+    // =========================================================================
+    // 5. SISTEM HUD CALLOUT ARSITEKTUR 3D (Proyeksi 3D -> 2D + Garis Penunjuk & Titik Warna!)
+    // =========================================================================
+    function project3D(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    }
+
+    function drawHeaderHUD(ctx, stepText, bannerText) {
+      ctx.save();
+      // Badge Step atas (misal "• 02 / BEDAH LAPISAN")
+      ctx.font = '800 24px monospace';
+      const sw = Math.max(260, ctx.measureText(stepText).width + 56);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      drawRoundedRect(ctx, W / 2 - sw / 2, 130, sw, 52, 12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(W / 2 - sw / 2 + 28, 156, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(stepText, W / 2 + 8, 157);
+
+      // Banner Judul Utama di bawahnya
+      ctx.font = '900 28px Arial, sans-serif';
+      const bw = Math.min(W - 80, Math.max(540, ctx.measureText(bannerText).width + 72));
+      ctx.fillStyle = 'rgba(11, 19, 36, 0.88)';
+      drawRoundedRect(ctx, W / 2 - bw / 2, 206, bw, 66, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(bannerText, W / 2, 240);
+      ctx.restore();
+    }
+
+    function drawCalloutCard(ctx, boxX, boxY, title, desc, color, target3D) {
+      const anchor = project3D(target3D[0], target3D[1], target3D[2]);
+      ctx.save();
+      ctx.font = '900 22px Arial, sans-serif';
+      const tw = ctx.measureText(title).width;
+      ctx.font = '600 18px Arial, sans-serif';
+      const dw = ctx.measureText(desc).width;
+      const bw = Math.max(270, Math.max(tw, dw) + 46);
+      const bh = 74;
+
+      // 1. Garis Penunjuk (Leader Line) putih bersih dari kartu ke titik 3D
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(boxX, boxY + bh / 2);
+      ctx.lineTo(anchor.x, anchor.y);
+      ctx.stroke();
+
+      // 2. Titik Jangkar Berwarna di objek 3D
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(anchor.x, anchor.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // 3. Kartu Informasi Gelap dengan Border Berwarna
+      ctx.fillStyle = 'rgba(11, 19, 36, 0.94)';
+      drawRoundedRect(ctx, boxX - bw / 2, boxY - bh / 2, bw, bh, 14);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = '900 22px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, boxX, boxY - 12);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 17px Arial, sans-serif';
+      ctx.fillText(desc, boxX, boxY + 15);
+      ctx.restore();
+    }
+
+    function drawPhaseCallouts(ctx, t) {
+      // Babak 1 (0 - 13.8s) & Penutup (64.8 - 72s): Layar kamar tidur BERSIH tanpa teks callout!
+      if (t < 13.8 || t >= 64.8) return;
+
+      if (t < 25.2) {
+        drawHeaderHUD(ctx, '02 / BEDAH LAPISAN', 'BEDAH 3D: 3 LAPISAN DI BAWAH LANTAI KAMAR');
+        if (t >= 14.5) {
+          drawCalloutCard(ctx, 540, 355, '1. LEMPENG KERAMIK + NAT', 'Permukaan keramik porselen/granit keras', '#38bdf8', [0.0, -0.1, 2.55]);
+        }
+        if (t >= 16.8) {
+          drawCalloutCard(ctx, 270, 495, '2. ADUKAN SEMEN PASIR', 'Perekat tengah yang mudah menyusut & kopong', '#f59e0b', [-1.2, -0.78, 2.55]);
+        }
+        if (t >= 19.5) {
+          drawCalloutCard(ctx, 810, 495, '3. COR BETON & TULANGAN', 'Fondasi beton keras + kerikil & besi', '#94a3b8', [1.5, -1.75, 2.55]);
+        }
+      } else if (t < 35.8) {
+        drawHeaderHUD(ctx, '03 / PEMUAIAN PANAS', 'KERAMIK MEMUAI TANPA CELAH NAT');
+        if (t >= 26.2) {
+          drawCalloutCard(ctx, 280, 430, 'TEKANAN MUAI LATERAL', 'Suhu naik membuat keramik saling dorong', '#ef4444', [-1.3, 0.25, 2.3]);
+        }
+        if (t >= 29.2) {
+          drawCalloutCard(ctx, 795, 430, 'NAT TERLALU RAPAT', 'Celah < 1 mm gagal meredam tekanan muai', '#f59e0b', [0.0, -0.05, 2.5]);
+        }
+      } else if (t < 45.5) {
+        drawHeaderHUD(ctx, '04 / TILE POPPING', 'KERAMIK MENGGELEMBUNG & TERANGKAT!');
+        if (t >= 36.5) {
+          drawCalloutCard(ctx, 540, 390, 'EFEK POPPING / TENTING', 'Keramik terangkat membentuk tenda & berisiko pecah', '#ef4444', [0.0, 0.65, 2.2]);
+        }
+        if (t >= 39.5) {
+          drawCalloutCard(ctx, 285, 520, 'DEBU SEMEN TERPOMPA', 'Adukan kering rapuh hancur menjadi serbuk debu', '#cbd5e1', [-0.6, -0.65, 2.4]);
+        }
+      } else {
+        drawHeaderHUD(ctx, '05 / SOLUSI TEKNIS', 'PERBAIKAN STANDAR ANTI-POPPING');
+        if (t >= 46.2 && t < 51.2) {
+          drawCalloutCard(ctx, 540, 420, '1. BONGKAR & BERSIHKAN DEBU', 'Sapu seluruh serbuk semen rapuh hingga bersih', '#f59e0b', [0.0, -0.75, 2.2]);
+        } else if (t >= 51.4 && t < 57.6) {
+          drawCalloutCard(ctx, 540, 420, '2. TILE ADHESIVE FULL-BED', 'Perekat fleksibel 0% rongga pakai roskam bergerigi', '#38bdf8', [0.0, -0.45, 2.4]);
+        } else if (t >= 58.0) {
+          drawCalloutCard(ctx, 285, 430, '3. SPACER NAT 2–3 MM', 'Jarak ideal untuk ruang muai keramik', '#38bdf8', [0.0, 0.1, 2.2]);
+          if (t >= 61.2) {
+            drawCalloutCard(ctx, 800, 430, '4. NAT FLEKSIBEL', 'Elastis menahan getaran, debu & air', '#14b8a6', [2.54, -0.1, 2.4]);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. UPDATE ANIMASI 3D
+    // =========================================================================
+    function updateScene3D(time) {
+      const stepPress = time >= 5.5 && time <= 11.5 ? Math.max(0, Math.sin((time - 5.5) * 3.0)) * 0.12 : 0;
+      const heatP = progress(time, 25.5, 35.5, easeInOutCubic) * (1 - progress(time, 45.5, 47.0));
+      const popP = progress(time, 36.2, 37.3, easeOutBack) * (1 - progress(time, 46.2, 48.0, easeInOutCubic));
+      const tilesRemoved = time >= 47.0 && time < 57.5;
+      const sweepP = progress(time, 47.4, 51.0, easeInOutCubic);
+      const fullBedP = progress(time, 51.4, 56.6, easeOutCubic);
+      const relayP = progress(time, 57.5, 60.5, easeOutCubic);
+      const flexGroutP = progress(time, 61.2, 64.4, easeOutCubic);
+
+      warmHeatLight.intensity = heatP * 4.5;
+
+      // Adukan Kopong vs Full-Bed Roskam Bergerigi
+      badMortarGroup.visible = fullBedP < 0.05;
+      dustDebrisGroup.scale.setScalar(Math.max(0.001, 1 - sweepP));
+      broomGroup.visible = time >= 47.2 && time <= 51.2;
+      if (broomGroup.visible) broomGroup.position.x = Math.sin(time * 9) * 1.1;
+
+      fullBedGroup.visible = fullBedP >= 0.05;
+      fullBedGroup.scale.x = Math.max(0.001, fullBedP);
+      trowelGroup.visible = time >= 51.2 && time <= 56.8;
+      if (trowelGroup.visible) trowelGroup.position.x = lerp(-2.2, 2.2, fullBedP);
+
+      // Lempeng Keramik 3D
+      for (const t of tiles) {
+        if (t.isLeftCenter || t.isRightCenter) {
+          t.pivot.visible = !tilesRemoved;
+          if (time >= 57.5) {
+            t.pivot.position.y = lerp(1.1, -0.135, relayP);
+            t.pivot.rotation.z = 0;
+          } else {
+            const vib = heatP > 0.6 && popP < 0.1 ? Math.sin(time * 42) * 0.012 : 0;
+            t.pivot.position.y = -0.135 - stepPress + vib;
+            t.pivot.rotation.z = (t.isLeftCenter ? 0.34 : -0.34) * popP;
+          }
+        }
+      }
+
+      spacerGroup.visible = time >= 58.2 && flexGroutP < 0.15;
+      groutGroup.visible = flexGroutP >= 0.08;
+      groutGroup.scale.y = Math.max(0.01, flexGroutP);
+
+      arrowGroup.visible = heatP > 0.05 && popP < 0.2;
+      const push = Math.sin(time * 9) * 0.16;
+      leftArrow.position.x = -1.5 + push;
+      rightArrow.position.x = 1.5 - push;
+
+      // Transisi mulus: Kamar Tidur Terang (0-13.2s & 65-72s) <-> Mode Bedah 3D Gelap (13.2-65s)!
+      const xrayMix =
+        progress(time, 12.8, 14.2, easeInOutCubic) *
+        (1 - progress(time, 64.6, 66.2, easeInOutCubic));
+      scene.background.copy(bgRoom).lerp(bgXray, xrayMix);
+      scene.fog.color.copy(scene.background);
+      bedroomGroup.visible = xrayMix < 0.78;
+
+      // Gerakan Karakter 3D Penghuni Kamar di Babak 1 (menginjak lantai keluar debu!) & Uji Akhir Babak 4!
+      let walking = false;
+      if (time < 6.4) {
+        charGroup.position.x = lerp(2.5, 0.15, progress(time, 1.0, 6.2, easeInOutCubic));
+        charGroup.position.y = 0;
+        walking = time >= 1.0 && time <= 6.1;
+      } else if (time < 13.5) {
+        charGroup.position.x = lerp(0.15, 2.2, progress(time, 9.2, 10.8, easeOutCubic));
+        charGroup.position.y = time > 7.2 && time < 8.4 ? Math.abs(Math.sin((time - 7.2) * 6)) * 0.36 : -stepPress;
+      } else if (time >= 64.5) {
+        charGroup.position.x = lerp(2.4, 0.15, progress(time, 65.4, 67.8, easeInOutCubic));
+        charGroup.position.y = 0;
+        walking = time >= 65.4 && time <= 67.7;
+      }
+      leftLegPivot.rotation.x = walking ? Math.sin(time * 10) * 0.45 : 0;
+      rightLegPivot.rotation.x = walking ? -Math.sin(time * 10) * 0.45 : 0;
+
+      // Semburan Debu Semen 3D
+      const showStepDust = time >= 5.8 && time <= 12.2;
+      const showPopDust = time >= 36.2 && time <= 41.8;
+      for (let i = 0; i < dustPuffs.length; i++) {
+        const p = dustPuffs[i];
+        if (showStepDust) {
+          p.visible = true;
+          const cyc = (time * 1.15 + i * 0.09) % 1;
+          p.position.set(
+            (i % 2 === 0 ? -1 : 1) * (0.04 + cyc * 0.9) + Math.sin(i * 4) * 0.15,
+            0.02 + cyc * 1.35,
+            2.25 + Math.cos(i * 2) * 0.3,
+          );
+          p.scale.setScalar(0.5 + cyc * 1.7);
+          p.material.opacity = (1 - cyc) * 0.8;
+        } else if (showPopDust) {
+          p.visible = true;
+          const b = progress(time, 36.2, 41.5, easeOutCubic);
+          const ang = (i / dustPuffs.length) * Math.PI;
+          p.position.set(Math.cos(ang) * b * 2.3, 0.1 + Math.sin(ang) * b * 2.0, 2.0 + (i % 3) * 0.2);
+          p.scale.setScalar(0.8 + b * 2.2);
+          p.material.opacity = (1 - b) * 0.85;
+        } else {
+          p.visible = false;
+        }
+      }
+
+      // Kamera 3D 1-Shot: Wide Kamar Tidur (0-13.2s) -> Zoom Masuk Bedah 3 Lapisan (14-65s) -> Pull Back Kamar Kokoh (65-72s)!
+      const swayX = Math.sin(time * 0.35) * 0.35;
+      let camY = 2.4, camZ = 12.4, lookY = 0.2;
+      if (time < 12.8) {
+        camY = 2.4;
+        camZ = 12.4;
+        lookY = 0.2;
+      } else if (time < 35.8) {
+        const p = progress(time, 12.8, 14.5, easeInOutCubic);
+        camY = lerp(2.4, 1.65, p);
+        camZ = lerp(12.4, 8.2, p);
+        lookY = lerp(0.2, -0.9, p);
+      } else if (time < 45.6) {
+        const p = progress(time, 35.8, 37.0, easeInOutCubic);
+        camY = lerp(1.65, 2.2, p);
+        camZ = lerp(8.2, 9.6, p);
+        lookY = lerp(-0.9, -0.55, p);
+      } else if (time < 64.6) {
+        const p = progress(time, 45.6, 47.0, easeInOutCubic);
+        camY = lerp(2.2, 1.8, p);
+        camZ = lerp(9.6, 8.4, p);
+        lookY = lerp(-0.55, -0.7, p);
+      } else {
+        const p = progress(time, 64.6, 66.2, easeInOutCubic);
+        camY = lerp(1.8, 2.4, p);
+        camZ = lerp(8.4, 12.4, p);
+        lookY = lerp(-0.7, 0.2, p);
+      }
+      camera.position.set(swayX, camY, camZ);
+      camera.lookAt(0, lookY, 0);
+
+      renderer.render(scene, camera);
+
+      // Composite 3D + Watermark Adaptif (Gelap di kamar terang, Terang di mode Bedah 3D gelap!) + Callouts + Subtitle
+      compCtx.clearRect(0, 0, W, H);
+      compCtx.drawImage(glCanvas, 0, 0);
+
+      const activeWm = xrayMix > 0.5 ? wmLightImg : wmDarkImg;
+      if (activeWm.complete && activeWm.naturalWidth > 0) {
+        const drawH = 74;
+        const drawW = drawH * (activeWm.naturalWidth / activeWm.naturalHeight);
+        compCtx.save();
+        compCtx.globalAlpha = 0.9;
+        compCtx.drawImage(activeWm, 36, 42, drawW, drawH);
+        compCtx.restore();
+      }
+
+      drawPhaseCallouts(compCtx, time);
+      drawSubtitles(compCtx, TILE_POPPING_SUBTITLES, time, W, H);
+    }
+
+    // =========================================================================
+    // 7. PLAYBACK, AUDIO & RECORD 3D
+    // =========================================================================
+    let currentTime = 0;
+    let isPlaying = true;
+    let lastTs = performance.now();
+
+    const scrubber = document.getElementById('scrubber');
+    const timeLabel = document.getElementById('timeLabel');
+    const actLabel = document.getElementById('actLabel');
+    const playBtn = document.getElementById('playBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const recordBtn = document.getElementById('recordBtn');
+    const statusBox = document.getElementById('statusBox');
+
+    function getActName(t) {
+      if (t < 13.5) return '01 / Gejala Debu';
+      if (t < 25.2) return '02 / Bedah 3 Lapisan';
+      if (t < 35.8) return '03 / Pemuaian Panas';
+      if (t < 45.5) return '04 / Tile Popping';
+      if (t < 65.0) return '05 / Solusi Teknis';
+      return '06 / Hasil Kokoh';
+    }
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (isPlaying) {
+        currentTime += dt;
+        if (currentTime > DURATION) currentTime = 0;
+      }
+      updateScene3D(currentTime);
+      scrubber.value = currentTime.toFixed(2);
+      timeLabel.textContent = `${currentTime.toFixed(2)}s / ${DURATION.toFixed(1)}s`;
+      actLabel.textContent = getActName(currentTime);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    playBtn.onclick = () => {
+      isPlaying = !isPlaying;
+      playBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      if (isPlaying) {
+        voAudio.currentTime = currentTime;
+        voAudio.play().catch(() => {});
+      } else {
+        voAudio.pause();
+      }
+    };
+    restartBtn.onclick = () => {
+      currentTime = 0;
+      isPlaying = true;
+      playBtn.textContent = 'Pause';
+      voAudio.currentTime = 0;
+      voAudio.play().catch(() => {});
+    };
+    scrubber.oninput = () => {
+      currentTime = Number(scrubber.value);
+      voAudio.currentTime = currentTime;
+      updateScene3D(currentTime);
+    };
+    document.querySelectorAll('.markers button').forEach((btn) => {
+      btn.onclick = () => {
+        currentTime = Number(btn.dataset.t);
+        isPlaying = true;
+        playBtn.textContent = 'Pause';
+        voAudio.currentTime = currentTime;
+        voAudio.play().catch(() => {});
+      };
+    });
+
+    recordBtn.onclick = () => {
+      recordBtn.disabled = true;
+      currentTime = 0;
+      isPlaying = true;
+      statusBox.textContent = `Merekam video 3D real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
+      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'bedah-3d-lantai-popping.webm' });
+
+      const stream = compCanvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      rec.onstop = () => {
+        prog.finishing();
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'bedah-3d-lantai-popping.webm';
+        a.click();
+        recordBtn.disabled = false;
+        statusBox.textContent = 'Selesai! File bedah-3d-lantai-popping.webm terunduh.';
+        prog.done();
+      };
+      rec.start();
+      setTimeout(() => rec.stop(), DURATION * 1000 + 250);
+    };
+  </script>
+</body>
+</html>

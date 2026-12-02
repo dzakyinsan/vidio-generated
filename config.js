@@ -1,6 +1,9 @@
 /**
  * Pilih scene default yang aktif:
- *  - 'antMystery'    : Bagaimana Semut Temukan Makanan di Tempat Tertutup? (68 detik, Film 1-Shot)
+ *  - 'evCar'         : Bagaimana Mobil Listrik Bekerja? (76 detik, Gaya Cerita 1-Shot)
+ *  - 'tilePopping'   : Kenapa Lantai Kamar Menggelembung, Terangkat & Keluar Debu? (72 detik, Cutaway)
+ *  - 'waterFilter'   : Kisah Burhan: Air Tanah Kuning & Cara Kerja Filter Air (70 detik, Film 1-Shot)
+ *  - 'antMystery'    : Bagaimana Semut Temukan Makanan di Tempat Tertutup? (69 detik, Film 1-Shot)
  *  - 'asphaltPothole': Kenapa Jalan Aspal Baru Cepat Berlubang? (61 detik, 3D Stylized Cutaway)
  *  - 'javanRhino'    : Polemik Pemindahan Badak Jawa dari Ujung Kulon (92 detik, Film 1-Shot)
  *  - 'wallPeeling'   : Kenapa Cat Tembok Menggelembung & Mengelupas? (68 detik, 3D Stylized Cutaway)
@@ -16,9 +19,140 @@
  *  - 'biogas'        : Demo Instalasi Biogas Rumahan (22 detik)
  *  - 'demo3d'        : Demo Bentuk 3D (10 detik)
  */
-const ACTIVE_SCENE = "antMystery";
+const ACTIVE_SCENE = "evCar";
 
 export const SCENE_PRESETS = {
+  evCar: {
+    scene: "evCar",
+    title: "Bagaimana Mobil Listrik Bekerja? (95s)",
+    duration: 95,
+    outputPath: "output/cara-kerja-mobil-listrik.mp4",
+    // Latar halaman rumah terang -> pakai watermark versi gelap agar tajam
+    watermark: {
+      enabled: true,
+      file: "assets/images/watermark-dark.png",
+      x: 38,
+      y: 108,
+      height: 78,
+      opacity: 0.9,
+    },
+    audio: {
+      voiceover: {
+        file: "assets/audio/voiceover-ev-car.mp3",
+        start: 0,
+        volume: 1.0,
+      },
+      bgm: {
+        file: "assets/audio/bgm.wav",
+        start: 0,
+        volume: 0.12,
+        loop: true,
+      },
+      sfx: [
+        { file: "assets/audio/sfx-charge-buzz.wav", start: 25.3, end: 41.0, volume: 0.22 },
+        { file: "assets/audio/sfx-safe.wav", start: 78.5, volume: 0.44 },
+      ],
+    },
+    markers: [
+      { label: "1. Mobil Melaju (Wide Shot -> Zoom In)", time: 0 },
+      { label: "2. Bedah Sasis Skateboard", time: 17.6 },
+      { label: "3. Battery Pack + Coolant + BMS", time: 25.3 },
+      { label: "4. Inverter (DC -> 3-Fasa AC)", time: 41.2 },
+      { label: "5. Motor: Stator, Rotor & Gearbox", time: 56.1 },
+      { label: "6. Regenerative Braking & Penutup", time: 78.2 },
+    ],
+  },
+
+  tilePopping: {
+    scene: "tilePopping",
+    title: "Lantai Kamar Menggelembung & Keluar Debu (72s)",
+    duration: 72,
+    outputPath: "output/lantai-kamar-menggelembung.mp4",
+    // Latar kamar krem terang -> pakai watermark versi gelap agar tajam
+    watermark: {
+      enabled: true,
+      file: "assets/images/watermark-dark.png",
+      x: 38,
+      y: 108,
+      height: 78,
+      opacity: 0.9,
+    },
+    audio: {
+      voiceover: {
+        file: "assets/audio/voiceover-tile-popping.mp3",
+        start: 0,
+        volume: 1.0,
+      },
+      bgm: {
+        file: "assets/audio/bgm.wav",
+        start: 0,
+        volume: 0.12,
+        loop: true,
+      },
+      sfx: [
+        { file: "assets/audio/sfx-drop.wav", start: 7.4, end: 9.5, volume: 0.35 },
+        { file: "assets/audio/sfx-drop.wav", start: 36.1, end: 38.0, volume: 0.52 },
+        { file: "assets/audio/sfx-safe.wav", start: 64.5, volume: 0.46 },
+      ],
+    },
+    markers: [
+      { label: "1. Diinjak Keluar Debu", time: 0 },
+      { label: "2. Macro: Rongga Kopong & Debu", time: 13.8 },
+      { label: "3. Pemuaian Panas -> KRAK! Popping", time: 25.3 },
+      { label: "4. Solusi: Full-Bed & Spacer Nat", time: 45.8 },
+    ],
+  },
+
+  waterFilter: {
+    scene: "waterFilter",
+    title: "Kisah Burhan: Filter Air Tanah Kuning (70s)",
+    duration: 70,
+    outputPath: "output/filter-air-burhan.mp4",
+    // Latar halaman cerah -> pakai watermark versi gelap agar tajam
+    watermark: {
+      enabled: true,
+      file: "assets/images/watermark-dark.png",
+      x: 38,
+      y: 108,
+      height: 78,
+      opacity: 0.9,
+    },
+    audio: {
+      voiceover: {
+        file: "assets/audio/voiceover-water-filter.mp3",
+        start: 0,
+        volume: 1.0,
+      },
+      bgm: {
+        file: "assets/audio/bgm.wav",
+        start: 0,
+        volume: 0.12,
+        loop: true,
+      },
+      sfx: [
+        {
+          file: "assets/audio/sfx-water-tap.wav",
+          start: 4.0,
+          end: 11.0,
+          volume: 0.34,
+        },
+        {
+          file: "assets/audio/sfx-water-flow.wav",
+          start: 37.5,
+          end: 56.0,
+          volume: 0.32,
+        },
+        { file: "assets/audio/sfx-safe.wav", start: 58.0, volume: 0.46 },
+      ],
+    },
+    markers: [
+      { label: "1. Burhan Temukan Air Tanah", time: 0 },
+      { label: "2. Macro: Tanah Kuning & Zat Besi", time: 13.1 },
+      { label: "3. Cara Kerja 4 Lapisan Filter FRP", time: 37.4 },
+      { label: "4. Air Bening Kristal & Follow", time: 57.7 },
+    ],
+  },
+
   antMystery: {
     scene: "antMystery",
     title: "Rahasia Semut Temukan Makanan (69s)",

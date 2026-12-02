@@ -1,0 +1,22 @@
+================================================================
+SCRIPT VOICEOVER — BAGAIMANA MOBIL LISTRIK BEKERJA (PIXAR-STYLE, 78 DETIK)
+================================================================
+Gaya bicara : Hangat, ekspresif, seperti bercerita kisah penemuan (storytelling ala Pixar)
+Sinkron     : preview/ev3d.html, src/scenes/evCar.js & src/scenes/evCarSubtitles.js
+
+----------------------------------------------------------------
+1. VERSI SIAP PASTE KE ELEVENLABS (Multilingual v2, Speed ~1.03)
+----------------------------------------------------------------
+Sebuah mobil listrik melaju mulus di jalan raya... tanpa deru mesin, tanpa asap, bahkan tanpa knalpot sama sekali! Tapi tenaganya tetap kencang dan tarikannya responsif. Lalu, apa sebenarnya yang menggerakkan mobil ini? <break time="0.3s" />
+Yuk, kita intip bagian dalamnya sambil mobil tetap melaju! Berbeda dari mobil bensin yang mesinnya menumpuk di depan, seluruh penggerak mobil listrik justru tersusun rata di lantai dasar. <break time="0.3s" />
+Pertama, ada Battery Pack Lithium-ion raksasa di seluruh kolong mobil. Di dalamnya tersusun ribuan sel baterai penghasil listrik arus searah DC, lengkap dengan pipa cairan pendingin zig-zag dan chip BMS penjaga suhu supaya baterai tetap dingin dan aman. <break time="0.3s" />
+Kedua, arus DC bertegangan tinggi mengalir lewat kabel oranye menuju Inverter. Inverter inilah otaknya — ia mengubah listrik DC menjadi arus AC tiga fasa, sekaligus mengatur besar kecilnya tenaga sesuai seberapa dalam pedal gas diinjak. <break time="0.3s" />
+Ketiga, listrik masuk ke Motor Listrik. Di sini nggak ada busi, piston, atau ledakan bensin. Arus tiga fasa membuat lilitan tembaga Stator menghasilkan medan magnet berputar, yang langsung memaksa Rotor bermagnet di tengah ikut berputar seketika! Putaran lalu diteruskan lewat gigi reduksi tunggal langsung ke as roda — makanya tarikan mobil listrik langsung instan! <break time="0.3s" />
+Uniknya, saat mobil mengerem atau melepas gas, motor berbalik fungsi menjadi generator — mengubah gerak roda menjadi listrik yang mengisi ulang baterai kembali. <break time="0.3s" />
+Jadi, tanpa bensin dan pembakaran: cukup harmoni antara listrik dan magnet. <break time="0.25s" />
+Follow untuk bedah teknologi seru lainnya!
+
+----------------------------------------------------------------
+CATATAN:
+Simpan file hasil ElevenLabs ke: assets/audio/voiceover-ev-car.mp3
+================================================================

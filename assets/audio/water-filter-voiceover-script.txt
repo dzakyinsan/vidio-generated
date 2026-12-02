@@ -1,0 +1,24 @@
+================================================================
+SCRIPT VOICEOVER — KISAH BURHAN: AIR TANAH KUNING & FILTER AIR (68 DETIK)
+================================================================
+Gaya bicara : Hangat, bercerita (storytelling), jelas & edukatif
+Sinkron     : src/scenes/waterFilter.js & src/scenes/waterFilterSubtitles.js
+
+----------------------------------------------------------------
+1. VERSI SIAP PASTE KE ELEVENLABS (Multilingual v2, Speed ~1.02)
+----------------------------------------------------------------
+Burhan sedang mencari sumber air bersih untuk rumahnya. Akhirnya ia berhasil menemukan sumber air tanah! <break time="0.3s" />
+Awalnya air keluar jernih dan segar. Tapi beberapa lama kemudian, airnya berubah jadi kuning! <break time="0.4s" />
+Kenapa bisa begitu? Ternyata sumber masalahnya ada di bawah tanah. Air sumur Burhan mengalir melewati lapisan tanah kuning yang kaya zat besi dan mangan. Begitu air naik dan kena udara, zat besi teroksidasi — membuat air jadi kuning keruh dan bau besi! <break time="0.4s" />
+Solusinya, Burhan memasang tabung filter air di jalur pipa sumurnya. Lalu bagaimana cara kerja filter air di dalamnya? <break time="0.3s" />
+Pertama, air kuning melewati pasir silika untuk menyaring lumpur dan kotoran kasar. <break time="0.2s" />
+Kedua, lapisan mangan dan zeolit mengikat zat besi penyebab warna kuning. <break time="0.2s" />
+Ketiga, karbon aktif menyerap bau besi, warna sisa, dan zat organik. <break time="0.2s" />
+Terakhir, kerikil halus menahan media agar air keluar benar-benar bersih! <break time="0.3s" />
+Hasilnya? Dari keran Burhan kini mengalir air yang bening kristal dan bebas bau. Air tanah kuning pun kembali aman untuk kebutuhan sehari-hari! <break time="0.3s" />
+Follow untuk fakta sains dan teknik lainnya!
+
+----------------------------------------------------------------
+CATATAN:
+Simpan file hasil ElevenLabs ke: assets/audio/voiceover-water-filter.mp3
+================================================================

@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixar-Style 3D: Kenapa Kabel Ekstensi Tidak Boleh Disambung Bertumpuk? (Three.js)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #070b14;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 20px;
+    }
+    .stage {
+      position: relative;
+      height: 90vh;
+      aspect-ratio: 9 / 16;
+      background: #000;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      border: 1px solid #1e293b;
+    }
+    #compositeCanvas { width: 100%; height: 100%; display: block; }
+    .panel {
+      width: 360px;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    h1 { font-size: 18px; font-weight: 800; line-height: 1.3; }
+    .badge {
+      display: inline-block;
+      background: #facc15;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 99px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .meta { font-size: 13px; color: #94a3b8; line-height: 1.45; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      text-align: center;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary { background: #1f2937; color: #e2e8f0; }
+    button.secondary:hover { background: #374151; }
+    button.export { background: #16a34a; flex: 1; }
+    button.export:hover { background: #15803d; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .markers { display: flex; flex-direction: column; gap: 6px; }
+    .markers button { text-align: left; background: #1e293b; font-weight: 500; padding: 7px 11px; }
+    .markers button:hover { background: #334155; }
+    input[type="range"] { width: 100%; accent-color: #facc15; }
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .status-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #7dd3fc;
+    }
+    select.scene3d-select {
+      width: 100%;
+      background: #0b1120;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="compositeCanvas" width="1080" height="1920"></canvas>
+  </div>
+
+  <div class="panel">
+    <div>
+      <h1>Kenapa Kabel Ekstensi Tidak Boleh Disambung Bertumpuk? <span class="badge">PIXAR 3D</span></h1>
+      <p class="meta">Alur: Bimo menyambung ekstensi ke ekstensi → semua alat dicolok → colokan panas, bau hangus, percikan (STOP!) → X-ray: semua arus lewat colokan pertama, 2.450 W ≈ 11 A, panas = I²R → makro: kontak longgar & arcing → MCB tak mendeteksi → cara aman: stop kontak dinding, jangan bertumpuk, cek label, SNI, matikan MCB.</p>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn">Pause</button>
+      <button id="restartBtn" class="secondary">Restart</button>
+      <button id="audioBtn" class="secondary">🔊 Suara: Klik Play/Restart</button>
+    </div>
+
+    <div>
+      <div class="time-row"><span>🎧 Efek suara (klik colokan, dengung, percikan...)</span><span id="sfxVolLabel">65%</span></div>
+      <input id="sfxVol" type="range" min="0" max="100" step="1" value="65" />
+    </div>
+
+    <div>
+      <input id="scrubber" type="range" min="0" max="80" step="0.01" value="0" />
+      <div class="time-row">
+        <span id="timeLabel">0.00s / 80.0s</span>
+        <span id="actLabel">01 / Colokan Kurang</span>
+      </div>
+    </div>
+
+    <div class="markers">
+      <button data-t="0">01 / Sambung Ekstensi Bertumpuk (0s)</button>
+      <button data-t="10.4">02 / Panas, Bau Hangus & Percikan (10.4s)</button>
+      <button data-t="19.8">03 / X-Ray: Semua Arus Lewat 1 Colokan (19.8s)</button>
+      <button data-t="39.8">04 / Makro: Kontak Longgar & Percikan (39.8s)</button>
+      <button data-t="47.8">05 / MCB Tidak Mendeteksi (47.8s)</button>
+      <button data-t="51.6">06 / Cara Aman (51.6s)</button>
+      <button data-t="74">07 / Ringkasan & Penutup (74s)</button>
+    </div>
+
+    <div class="controls">
+      <button id="recordBtn" class="export">Rekam & Download Video 3D (80s)</button>
+    </div>
+    <div class="status-box" id="statusBox">
+      Memuat voiceover (voiceover-extension-cord.mp3)... Klik stage/Restart untuk dengar audio.
+    </div>
+
+    <div>
+      <p class="meta" style="margin-bottom: 6px;">Konten 3D (Three.js):</p>
+      <select class="scene3d-select" onchange="if (this.value) window.location.href = this.value;">
+        <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke Saat Olahraga</option>
+        <option value="/preview/extension3d.html" selected>🔌 3D Kabel Ekstensi Bertumpuk</option>
+        <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+        <option value="/preview/ev3d.html">🚗 3D Mobil Listrik (Pixar EV)</option>
+        <option value="/preview/tile3d.html">🏠 3D Lantai Kamar Popping</option>
+        <option value="/preview/road3d.html">🛣️ 3D Jalan Aspal Berlubang</option>
+        <option value="/studio3d">✨ Studio 3D Mesin</option>
+        <option value="/2d">🎬 Studio 2D &amp; Export MP4</option>
+      </select>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { EXTENSION_CORD_SUBTITLES } from '/src/scenes/extensionCordSubtitles.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, easeOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress } from '/src/engine/recordProgress.js';
+
+    const W = 1080;
+    const H = 1920;
+    const DURATION = 80;
+    const LAB_X = 60; // makro colokan diletakkan jauh dari kamar
+    const L = LAB_X;
+
+    const statusBox = document.getElementById('statusBox');
+    const voAudio = new Audio('/assets/audio/voiceover-extension-cord.mp3');
+    voAudio.preload = 'auto';
+    let voAvailable = true;
+    voAudio.addEventListener('error', () => {
+      voAvailable = false;
+      statusBox.textContent = 'Voiceover belum ada: buat dari assets/audio/extension-cord-voiceover-script.txt lalu simpan sebagai assets/audio/voiceover-extension-cord.mp3. Preview & rekam tetap jalan dengan efek suara.';
+    });
+    voAudio.addEventListener('canplaythrough', () => {
+      statusBox.textContent = 'Siap! Voiceover terpasang (voiceover-extension-cord.mp3). Klik stage/Restart untuk dengar audio.';
+    }, { once: true });
+
+    const sfxState = {};
+
+    // =========================================================================
+    // 1. RENDERER, SCENE, KAMERA, CAHAYA
+    // =========================================================================
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = W;
+    glCanvas.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const compCanvas = document.getElementById('compositeCanvas');
+    const compCtx = compCanvas.getContext('2d');
+    const wmLightImg = new Image();
+    wmLightImg.src = '/assets/images/watermark-light.png';
+    const wmDarkImg = new Image();
+    wmDarkImg.src = '/assets/images/watermark-dark.png';
+
+    const scene = new THREE.Scene();
+    const bgRoom = new THREE.Color(0x9fb2c6);
+    const bgXray = new THREE.Color(0x070d1a);
+    scene.background = bgRoom.clone();
+    const camera = new THREE.PerspectiveCamera(50, W / H, 0.03, 120);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.5;
+
+    const hemiLight = new THREE.HemisphereLight(0xf8fbff, 0x5b5146, 1.1);
+    scene.add(hemiLight);
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.0);
+    keyLight.position.set(3, 6, 5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    Object.assign(keyLight.shadow.camera, { left: -5, right: 5, top: 5, bottom: -3 });
+    keyLight.shadow.bias = -0.0006;
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.6);
+    rimLight.position.set(-5, 4, -3);
+    scene.add(rimLight);
+    // Cahaya oranye dari colokan panas / percikan
+    const hotLight = new THREE.PointLight(0xff6a1a, 0, 2.5, 1.6);
+    scene.add(hotLight);
+    const labSparkLight = new THREE.PointLight(0x93c5fd, 0, 6, 1.4);
+    labSparkLight.position.set(L + 0.45, 0.8, 0.6);
+    scene.add(labSparkLight);
+
+    const mat = (color, roughness = 0.6, metalness = 0, extra = {}) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+
+    function makeCanvasTexture(w, h, draw, repeat = null) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (repeat) {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeat[0], repeat[1]);
+      }
+      return tex;
+    }
+    let seed = 23;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+    // Opacity per grup (aman untuk mode X-ray: material diklon per mesh)
+    function setGroupOpacity(group, alpha) {
+      group.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const m = o.material;
+        if (m.userData.baseOpacity === undefined) m.userData.baseOpacity = m.opacity;
+        const op = m.userData.baseOpacity * alpha;
+        const wantT = op < 0.99;
+        if (m.transparent !== wantT) { m.transparent = wantT; m.needsUpdate = true; }
+        m.opacity = op;
+        m.depthWrite = op > 0.6;
+      });
+      group.visible = alpha > 0.01;
+    }
+    function cloneMaterials(group) {
+      group.traverse((o) => { if (o.isMesh) o.material = o.material.clone(); });
+    }
+
+    // =========================================================================
+    // 2. KAMAR BIMO
+    // =========================================================================
+    const room = new THREE.Group();
+    scene.add(room);
+
+    const floorTex = makeCanvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#8b5e3c';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = i % 2 ? '#86593a' : '#93653f';
+        g.fillRect(0, (i * h) / 4, w, h / 4 - 3);
+        g.fillStyle = '#6b4429';
+        g.fillRect(((i * 97) % w), (i * h) / 4, 3, h / 4);
+      }
+    }, [8, 12]);
+    const floorMat = mat(0xffffff, 0.7, 0, { map: floorTex });
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 24), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, 10.7);
+    floor.receiveShadow = true;
+    room.add(floor);
+    const wallMat = mat(0x86a3bd, 0.9); // biru abu-abu redup: benda putih (ekstensi, steker, alat) jadi menonjol
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 3.4, 0.1), wallMat);
+    backWall.position.set(0, 1.7, -1.35);
+    backWall.receiveShadow = true;
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.4, 24), wallMat);
+    rightWall.position.set(3.85, 1.7, 10.7);
+    const skirting = new THREE.Mesh(new THREE.BoxGeometry(16, 0.08, 0.02), mat(0xffffff, 0.6));
+    skirting.position.set(0, 0.04, -1.295);
+    room.add(backWall, rightWall, skirting);
+    const roomColorMats = [floorMat, wallMat];
+    const roomBaseColors = roomColorMats.map((m) => m.color.clone());
+
+    // Dekorasi (dipudarkan saat mode X-ray)
+    const decor = new THREE.Group();
+    room.add(decor);
+
+    // Jendela malam + poster
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.05), mat(0xffffff, 0.5));
+    win.position.set(-0.4, 1.9, -1.3);
+    const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.78), new THREE.MeshBasicMaterial({ color: 0x1e3a8a }));
+    winGlass.position.set(-0.4, 1.9, -1.27);
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    moon.position.set(-0.18, 2.1, -1.265);
+    const posterTex = makeCanvasTexture(256, 360, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#7c3aed');
+      gr.addColorStop(1, '#0ea5e9');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#facc15';
+      g.font = '900 64px Arial';
+      g.textAlign = 'center';
+      g.fillText('GAME', w / 2, 120);
+      g.fillText('ON!', w / 2, 200);
+      g.fillStyle = 'rgba(255,255,255,0.8)';
+      g.beginPath();
+      g.arc(w / 2, 280, 40, 0, Math.PI * 2);
+      g.fill();
+    });
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), mat(0xffffff, 0.8, 0, { map: posterTex }));
+    poster.position.set(1.3, 1.75, -1.295);
+    decor.add(win, winGlass, moon, poster);
+
+    // Meja belajar + monitor + PC + lampu meja
+    const woodMat = mat(0x9c6b43, 0.6);
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.05, 0.6), woodMat);
+    deskTop.position.set(-1.05, 0.75, -0.98);
+    deskTop.castShadow = true;
+    decor.add(deskTop);
+    for (const [lx, lz] of [[-1.68, -0.72], [-0.42, -0.72], [-1.68, -1.24], [-0.42, -1.24]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.73, 0.05), woodMat);
+      leg.position.set(lx, 0.365, lz);
+      decor.add(leg);
+    }
+    const screenTex = makeCanvasTexture(320, 180, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, w, h);
+      gr.addColorStop(0, '#0ea5e9');
+      gr.addColorStop(1, '#7c3aed');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#22c55e';
+      g.fillRect(0, h * 0.72, w, h * 0.28);
+      g.fillStyle = '#facc15';
+      g.font = '900 34px Arial';
+      g.textAlign = 'center';
+      g.fillText('PRESS START', w / 2, h * 0.45);
+    });
+    const screenMat = new THREE.MeshBasicMaterial({ map: screenTex });
+    const monitor = new THREE.Group();
+    const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.38, 0.03), mat(0x111827, 0.4));
+    const monScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.34), screenMat);
+    monScreen.position.z = 0.016;
+    const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), mat(0x111827, 0.4));
+    monStand.position.set(0, -0.26, -0.02);
+    const monBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.16), mat(0x111827, 0.4));
+    monBase.position.set(0, -0.355, 0);
+    monitor.add(monBody, monScreen, monStand, monBase);
+    monitor.position.set(-1.05, 1.13, -1.08);
+    decor.add(monitor);
+    const pcTower = new THREE.Group();
+    const pcBody = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, 0.44), mat(0x1f2937, 0.4, 0.3));
+    pcBody.position.y = 0.23;
+    pcBody.castShadow = true;
+    const pcLedMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const pcLed = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.36, 0.012), pcLedMat);
+    pcLed.position.set(0.06, 0.24, 0.222);
+    pcTower.add(pcBody, pcLed);
+    pcTower.position.set(-0.25, 0, -1.0);
+    decor.add(pcTower);
+    const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfff7d6 });
+    const deskLamp = new THREE.Group();
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.03, 18), mat(0xf59e0b, 0.5));
+    const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 8), mat(0xf59e0b, 0.5));
+    lampArm.position.set(0.04, 0.2, 0);
+    lampArm.rotation.z = -0.25;
+    const lampHead = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.12, 18, 1, true), mat(0xf59e0b, 0.5, 0, { side: THREE.DoubleSide }));
+    lampHead.position.set(0.12, 0.4, 0.02);
+    lampHead.rotation.z = 0.9;
+    const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), lampBulbMat);
+    lampBulb.position.set(0.15, 0.37, 0.02);
+    deskLamp.add(lampBase, lampArm, lampHead, lampBulb);
+    deskLamp.position.set(-1.55, 0.775, -1.0);
+    decor.add(deskLamp);
+
+    // Lemari rendah (berkaki) + rice cooker + teko listrik + setrika; dispenser di lantai
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.5), mat(0x4f7f7a, 0.55));
+    cab.position.set(1.9, 0.325, -0.95);
+    cab.castShadow = true;
+    decor.add(cab);
+    for (const [lx, lz] of [[1.05, -0.74], [2.75, -0.74], [1.05, -1.16], [2.75, -1.16]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 8), mat(0x64748b, 0.4, 0.5));
+      leg.position.set(lx, 0.05, lz);
+      decor.add(leg);
+    }
+    const ledMats = {};
+    const makeLed = (key, color) => {
+      ledMats[key] = new THREE.MeshBasicMaterial({ color: 0x334155 });
+      ledMats[key].userData.on = color;
+      return new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), ledMats[key]);
+    };
+    const rice = new THREE.Group();
+    const riceBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.15, 0.2, 28), mat(0xffffff, 0.35));
+    riceBody.position.y = 0.1;
+    const riceLid = new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2.6), mat(0xfda4af, 0.4));
+    riceLid.position.y = 0.17;
+    riceLid.scale.y = 0.55;
+    const riceLed = makeLed('rice', 0xef4444);
+    riceLed.position.set(0, 0.12, 0.155);
+    rice.add(riceBody, riceLid, riceLed);
+    rice.position.set(1.32, 0.55, -0.95);
+    const kettle = new THREE.Group();
+    const kBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.03, 24), mat(0x1f2937, 0.4));
+    kBase.position.y = 0.015;
+    const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.24, 24), mat(0xe2e8f0, 0.2, 0.85));
+    kBody.position.y = 0.15;
+    const kHandle = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 8, 16, Math.PI), mat(0x1f2937, 0.4));
+    kHandle.position.set(-0.11, 0.16, 0);
+    kHandle.rotation.z = Math.PI / 2;
+    const kSpout = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 10), mat(0xe2e8f0, 0.2, 0.85));
+    kSpout.position.set(0.1, 0.23, 0);
+    kSpout.rotation.z = -1.0;
+    const kettleLed = makeLed('kettle', 0x3b82f6);
+    kettleLed.position.set(0, 0.03, 0.115);
+    kettle.add(kBase, kBody, kHandle, kSpout, kettleLed);
+    kettle.position.set(1.9, 0.55, -0.95);
+    const iron = new THREE.Group();
+    const soleShape = new THREE.Shape();
+    soleShape.moveTo(-0.12, -0.07);
+    soleShape.lineTo(0.06, -0.07);
+    soleShape.quadraticCurveTo(0.16, -0.05, 0.17, 0);
+    soleShape.quadraticCurveTo(0.16, 0.05, 0.06, 0.07);
+    soleShape.lineTo(-0.12, 0.07);
+    soleShape.closePath();
+    const sole = new THREE.Mesh(new THREE.ExtrudeGeometry(soleShape, { depth: 0.05, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }), mat(0x38bdf8, 0.35));
+    sole.rotation.x = -Math.PI / 2;
+    const ironHandle = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 8, 16, Math.PI), mat(0x0f172a, 0.4));
+    ironHandle.position.set(-0.01, 0.06, 0);
+    const ironLed = makeLed('iron', 0xf97316);
+    ironLed.position.set(-0.08, 0.06, 0.04);
+    iron.add(sole, ironHandle, ironLed);
+    iron.position.set(2.45, 0.56, -0.95);
+    iron.rotation.y = 0.3;
+    const dispenser = new THREE.Group();
+    const dBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.32), mat(0xf1f5f9, 0.45));
+    dBody.position.y = 0.475;
+    dBody.castShadow = true;
+    const gallon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.4, 24), new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, roughness: 0.05, transparent: true, opacity: 0.6 }));
+    gallon.position.y = 1.15;
+    const tapR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.04), mat(0xef4444, 0.4));
+    tapR.position.set(-0.06, 0.65, 0.17);
+    const tapB = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.04), mat(0x3b82f6, 0.4));
+    tapB.position.set(0.06, 0.65, 0.17);
+    const dispLed = makeLed('disp', 0x22c55e);
+    dispLed.position.set(0, 0.78, 0.162);
+    dispenser.add(dBody, gallon, tapR, tapB, dispLed);
+    dispenser.position.set(3.3, 0, -0.95);
+    decor.add(rice, kettle, iron, dispenser);
+
+    // Panel MCB di dinding
+    // Bentuk mengikuti referensi: kotak putih tertanam di dinding, tutup depan abu-abu transparan,
+    // pelat dalam abu-abu, 8 modul MCB berjajar di rel DIN (2 tuas merah = utama, 6 tuas biru = cabang)
+    const mcb = new THREE.Group();
+    const boxWhite = mat(0xf1f5f9, 0.5);
+    const boxSide = mat(0x94a3b8, 0.55);
+    const mcbBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 0.12), [boxSide, boxWhite, boxWhite, boxWhite, boxWhite, boxWhite]);
+    mcbBox.position.z = 0.06;
+    mcbBox.castShadow = true;
+    const innerPlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.01), mat(0xb4b9c0, 0.6));
+    innerPlate.position.set(-0.02, -0.04, 0.125);
+    const dinRail = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.022, 0.012), mat(0x9ca3af, 0.35, 0.6));
+    dinRail.position.set(-0.02, -0.04, 0.133);
+    mcb.add(mcbBox, innerPlate, dinRail);
+    const moduleMat = mat(0xe5e7eb, 0.45);
+    const leverRed = mat(0xdc2626, 0.45);
+    const leverBlue = mat(0x4f46e5, 0.45);
+    const mcbToggles = [];
+    for (let i = 0; i < 8; i++) {
+      const mx = -0.21 + i * 0.056;
+      const mod = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.16, 0.055), moduleMat);
+      mod.position.set(mx, -0.04, 0.16);
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.05, 0.004), mat(0x9ca3af, 0.5));
+      slot.position.set(mx, -0.025, 0.189);
+      mcb.add(mod, slot);
+      // Tuas berbentuk L (batang miring + kaki), berputar di engsel bawah
+      const pivot = new THREE.Group();
+      pivot.position.set(mx, -0.045, 0.19);
+      const lm = i < 2 ? leverRed : leverBlue;
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.048, 0.014), lm);
+      stem.position.set(0, 0.022, 0.006);
+      stem.rotation.x = -0.35;
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.03), lm);
+      foot.position.set(0, 0.044, 0.02);
+      pivot.add(stem, foot);
+      mcb.add(pivot);
+      mcbToggles.push(pivot);
+    }
+    // Tutup depan abu-abu transparan (seperti kaca gelap) + garis tepi
+    const coverGeo = new THREE.BoxGeometry(0.76, 0.42, 0.07);
+    const cover = new THREE.Mesh(coverGeo, new THREE.MeshPhysicalMaterial({ color: 0x6b7280, roughness: 0.25, transparent: true, opacity: 0.32, depthWrite: false }));
+    cover.position.set(-0.03, -0.05, 0.165);
+    const coverEdges = new THREE.LineSegments(new THREE.EdgesGeometry(coverGeo), new THREE.LineBasicMaterial({ color: 0x475569 }));
+    coverEdges.position.copy(cover.position);
+    mcb.add(cover, coverEdges);
+    const mcbLabelTex = makeCanvasTexture(256, 64, (g, w, h) => {
+      g.fillStyle = '#f1f5f9';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#1f2937';
+      g.font = '900 40px Arial';
+      g.textAlign = 'center';
+      g.fillText('⚡ MCB', w / 2, 46);
+    });
+    const mcbLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.05), new THREE.MeshBasicMaterial({ map: mcbLabelTex }));
+    mcbLabel.position.set(0, 0.215, 0.121);
+    mcb.add(mcbLabel);
+    mcb.position.set(-2.4, 1.5, -1.3);
+    room.add(mcb);
+
+    // Stop kontak dinding (W1 bawah dekat meja; W2 & W3 di atas lemari)
+    const WALL_SOCKETS = [
+      new THREE.Vector3(0.12, 0.35, -1.285), new THREE.Vector3(0.32, 0.35, -1.285),
+      new THREE.Vector3(1.45, 0.82, -1.285), new THREE.Vector3(1.65, 0.82, -1.285),
+      new THREE.Vector3(2.35, 0.82, -1.285), new THREE.Vector3(2.55, 0.82, -1.285),
+      new THREE.Vector3(3.0, 0.35, -1.285), new THREE.Vector3(3.2, 0.35, -1.285),
+    ];
+    const plateMat = mat(0xffffff, 0.4);
+    const holeMat = mat(0x334155, 0.6);
+    for (let i = 0; i < WALL_SOCKETS.length; i += 2) {
+      const a = WALL_SOCKETS[i];
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.17, 0.02), plateMat);
+      plate.position.set(a.x + 0.1, a.y, -1.297);
+      room.add(plate);
+      for (const s of [WALL_SOCKETS[i], WALL_SOCKETS[i + 1]]) {
+        const rec = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.006, 24), holeMat);
+        rec.rotation.x = Math.PI / 2;
+        rec.position.set(s.x, s.y, -1.286);
+        room.add(rec);
+      }
+    }
+
+    // --- Terminal / kabel ekstensi (stop kontak 4 lubang + saklar) ---
+    const SOCKET_X = [-0.15, -0.05, 0.05, 0.15];
+    function makeStrip() {
+      const g = new THREE.Group();
+      const bodyMat = mat(0xf8fafc, 0.4, 0, { emissive: 0x000000 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.13), bodyMat);
+      body.position.y = 0.03;
+      body.castShadow = true;
+      g.add(body);
+      for (const sx of SOCKET_X) {
+        const rec = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 20), holeMat.clone());
+        rec.position.set(sx, 0.061, 0);
+        g.add(rec);
+      }
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.06), mat(0xdc2626, 0.4));
+      sw.position.set(0.225, 0.065, 0);
+      g.add(sw);
+      g.userData.bodyMat = bodyMat;
+      return g;
+    }
+    const strips = [makeStrip(), makeStrip(), makeStrip()];
+    const STRIP_POS = [new THREE.Vector3(0.28, 0, -0.72), new THREE.Vector3(0.98, 0, -0.42), new THREE.Vector3(1.78, 0, -0.36)];
+    strips.forEach((s, i) => { s.position.copy(STRIP_POS[i]); room.add(s); });
+
+    // --- Steker & kabel (posisi steker dijadwalkan per waktu, kabel dibangun ulang saat bergerak) ---
+    function makePlug() {
+      const g = new THREE.Group();
+      const plugMat = mat(0xf1f5f9, 0.45, 0, { emissive: 0x000000 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.07, 18), plugMat);
+      body.position.y = 0.035;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.035, 14), plugMat);
+      grip.position.y = 0.085;
+      g.add(body, grip);
+      for (const px of [-0.0095, 0.0095]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 8), mat(0xd4d4d8, 0.3, 0.9));
+        pin.position.set(px, -0.012, 0);
+        g.add(pin);
+      }
+      g.userData.plugMat = plugMat;
+      return g;
+    }
+    const Q_UP = new THREE.Quaternion();
+    const Q_WALL = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
+    const Q_LYING = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2));
+
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const DOWN = v3(0, -1, 0);
+    // target: ['W', i] stop kontak dinding | ['S', strip, lubang] | ['R', x, z] tergeletak di lantai
+    const CABLES = [
+      { id: 's1', strip: 0, sched: [[0, ['W', 0]]], color: 0xf8fafc },
+      { id: 's2', strip: 1, sched: [[0, ['R', 0.62, -0.3]], [4.6, ['S', 0, 3]]], color: 0xf8fafc },
+      { id: 's3', strip: 2, sched: [[0, ['R', 1.42, -0.2]], [6.0, ['S', 1, 3]]], color: 0xf8fafc },
+      { id: 'pc', from: v3(-0.25, 0.12, -1.23), dA: DOWN, watts: 300, sched: [[0, ['S', 0, 0]]], color: 0x1f2937 },
+      { id: 'mon', from: v3(-1.05, 0.78, -1.24), dA: DOWN, watts: 40, sched: [[0, ['S', 0, 1]]], color: 0x1f2937 },
+      { id: 'lamp', from: v3(-1.5, 0.78, -1.24), dA: DOWN, watts: 10, sched: [[0, ['S', 0, 2]]], color: 0x1f2937 },
+      { id: 'rice', from: v3(1.32, 0.6, -1.22), dA: DOWN, watts: 400, sched: [[0, ['R', 1.25, -0.6]], [7.4, ['S', 1, 0]], [52.6, ['W', 2]]], color: 0x1f2937 },
+      { id: 'kettle', from: v3(1.9, 0.58, -1.22), dA: DOWN, watts: 1000, sched: [[0, ['R', 1.95, -0.6]], [8.0, ['S', 1, 1]], [53.6, ['W', 3]]], color: 0x1f2937 },
+      { id: 'iron', from: v3(2.45, 0.6, -1.2), dA: DOWN, watts: 350, sched: [[0, ['R', 2.5, -0.6]], [8.6, ['S', 2, 0]], [54.6, ['W', 4]]], color: 0x1f2937 },
+      { id: 'disp', from: v3(3.3, 0.25, -1.13), dA: DOWN, watts: 350, sched: [[0, ['R', 3.0, -0.55]], [9.2, ['S', 2, 1]], [55.6, ['W', 6]]], color: 0x1f2937 },
+    ];
+    const cableGroups = [];
+    for (const c of CABLES) {
+      c.group = new THREE.Group();
+      c.mat = mat(c.color, 0.55, 0, { emissive: 0x000000 });
+      c.mesh = new THREE.Mesh(new THREE.BufferGeometry(), c.mat);
+      c.mesh.castShadow = true;
+      c.plug = makePlug();
+      c.group.add(c.mesh, c.plug);
+      c.key = '';
+      room.add(c.group);
+      cableGroups.push(c.group);
+    }
+    // Beban (watt) yang lewat tiap kabel rantai
+    const devW = (id) => CABLES.find((c) => c.id === id).watts;
+    const W_S3 = devW('iron') + devW('disp');
+    const W_S2 = W_S3 + devW('rice') + devW('kettle');
+    const W_S1 = W_S2 + devW('pc') + devW('mon') + devW('lamp');
+    CABLES.find((c) => c.id === 's1').watts = W_S1;
+    CABLES.find((c) => c.id === 's2').watts = W_S2;
+    CABLES.find((c) => c.id === 's3').watts = W_S3;
+
+    const _p = new THREE.Vector3();
+    function socketWorld(si, k) {
+      return strips[si].localToWorld(_p.set(SOCKET_X[k], 0.063, 0)).clone();
+    }
+    function targetPose(tg) {
+      if (tg[0] === 'W') return { pos: WALL_SOCKETS[tg[1]].clone(), quat: Q_WALL };
+      if (tg[0] === 'S') return { pos: socketWorld(tg[1], tg[2]), quat: Q_UP };
+      return { pos: v3(tg[1], 0.03, tg[2]), quat: Q_LYING };
+    }
+    function plugPose(c, t) {
+      let i = 0;
+      while (i + 1 < c.sched.length && t >= c.sched[i + 1][0]) i++;
+      const cur = targetPose(c.sched[i][1]);
+      const next = c.sched[i + 1];
+      if (next && t > next[0] - 0.55) {
+        const p = progress(t, next[0] - 0.55, next[0], easeInOutCubic);
+        const nx = targetPose(next[1]);
+        const pos = cur.pos.clone().lerp(nx.pos, p);
+        pos.y += Math.sin(Math.PI * p) * 0.2;
+        return { pos, quat: cur.quat.clone().slerp(nx.quat, p) };
+      }
+      return { pos: cur.pos, quat: cur.quat.clone() };
+    }
+    const _up = new THREE.Vector3();
+    function buildCable(c, t) {
+      let A;
+      let dA;
+      if (c.strip !== undefined) {
+        A = strips[c.strip].localToWorld(_p.set(-0.27, 0.025, 0)).clone();
+        dA = v3(-1, 0, 0);
+      } else {
+        A = c.from.clone();
+        dA = c.dA;
+      }
+      const pose = plugPose(c, t);
+      c.plug.position.copy(pose.pos);
+      c.plug.quaternion.copy(pose.quat);
+      _up.set(0, 1, 0).applyQuaternion(pose.quat);
+      const B = pose.pos.clone().addScaledVector(_up, 0.095);
+      const key = `${A.x.toFixed(3)},${A.y.toFixed(3)},${B.x.toFixed(3)},${B.y.toFixed(3)},${B.z.toFixed(3)}`;
+      if (key === c.key) return;
+      c.key = key;
+      const A1 = A.clone().addScaledVector(dA, 0.08);
+      // Steker tegak di ekstensi: kabel keluar dari atas lalu langsung melengkung ke belakang (tidak seperti tongkat)
+      const upright = _up.y > 0.9 && B.y < 0.3;
+      const B1 = upright ? B.clone().add(v3(0, 0.025, -0.09)) : B.clone().addScaledVector(_up, 0.1);
+      const pts = [A, A1];
+      const overhead = A.y > 0.3 && B.y > 0.3;
+      if (!overhead) {
+        pts.push(v3(A1.x, 0.012, A1.z + 0.02));
+        pts.push(v3(B1.x, 0.012, B1.z + 0.02));
+      }
+      pts.push(B1, B);
+      c.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+      c.mesh.geometry.dispose();
+      c.mesh.geometry = new THREE.TubeGeometry(c.curve, 56, 0.011, 6, false);
+    }
+
+    // =========================================================================
+    // 3. BIMO (dua lengan bisa digerakkan)
+    // =========================================================================
+    const bimo = new THREE.Group();
+    const skinMat = new THREE.MeshPhysicalMaterial({ color: 0xf4c49c, roughness: 0.55, clearcoat: 0.08 });
+    const shirtMat = mat(0x22c55e, 0.78);
+    const pantsMat = mat(0x1e293b, 0.85);
+    const shoeMat = mat(0xf59e0b, 0.45);
+    for (const sx of [-0.15, 0.15]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.46, 8, 12), pantsMat);
+      leg.position.set(sx, 0.4, 0);
+      leg.castShadow = true;
+      const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.16, 8, 12), shoeMat);
+      shoe.rotation.x = Math.PI / 2;
+      shoe.position.set(sx, 0.1, 0.06);
+      bimo.add(leg, shoe);
+    }
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), shirtMat);
+    torso.position.set(0, 1.02, 0);
+    torso.castShadow = true;
+    const headphone = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 24, Math.PI), mat(0x0f172a, 0.4));
+    headphone.position.set(0, 1.68, -0.02);
+    bimo.add(torso);
+    function makeArm(side) {
+      const pivot = new THREE.Group();
+      pivot.position.set(0.32 * side, 1.24, 0);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.36, 8, 12), shirtMat);
+      arm.position.set(0.04 * side, -0.22, 0.04);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), skinMat);
+      hand.position.set(0.05 * side, -0.44, 0.06);
+      pivot.add(arm, hand);
+      bimo.add(pivot);
+      return { pivot, hand };
+    }
+    const rArm = makeArm(1);
+    const lArm = makeArm(-1);
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.65, 0);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 22), skinMat);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), mat(0xe6a880, 0.55));
+    nose.position.set(0, -0.03, 0.31);
+    headGroup.add(cranium, nose);
+    const brows = [];
+    for (const ex of [-0.11, 0.11]) {
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 14), mat(0xffffff, 0.1));
+      sclera.scale.set(0.95, 1.15, 0.55);
+      sclera.position.set(ex, 0.03, 0.27);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 12), mat(0x451a03, 0.2));
+      iris.position.set(ex, 0.03, 0.305);
+      const catchLight = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      catchLight.position.set(ex - 0.015, 0.055, 0.34);
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 6, 8), mat(0x1c1917, 0.6));
+      brow.rotation.z = Math.PI / 2;
+      brow.position.set(ex, 0.145, 0.295);
+      headGroup.add(sclera, iris, catchLight, brow);
+      brows.push(brow);
+    }
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.013, 8, 16, Math.PI), mat(0x7f1d1d, 0.5));
+    smile.rotation.z = Math.PI;
+    smile.position.set(0, -0.11, 0.29);
+    const mouthO = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), mat(0x450a0a, 0.5));
+    mouthO.scale.set(0.9, 1.2, 0.4);
+    mouthO.position.set(0, -0.13, 0.29);
+    headGroup.add(smile, mouthO);
+    const hairMat = mat(0x1e1b18, 0.72);
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.335, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.54), hairMat);
+    hairCap.position.set(0, 0.03, -0.02);
+    const tuft1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), hairMat);
+    tuft1.position.set(-0.08, 0.26, 0.18);
+    const tuft2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), hairMat);
+    tuft2.position.set(0.1, 0.24, 0.2);
+    headGroup.add(hairCap, tuft1, tuft2);
+    bimo.add(headGroup, headphone);
+    bimo.position.set(-0.72, 0, -0.05);
+    bimo.scale.setScalar(1.0);
+    room.add(bimo);
+
+    // =========================================================================
+    // 4. PARTIKEL: ASAP, PERCIKAN, ALIRAN ARUS
+    // =========================================================================
+    const glowTex = makeCanvasTexture(128, 128, (g, w) => {
+      const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, w);
+    });
+    const puffTex = makeCanvasTexture(128, 128, (g, w) => {
+      const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255,255,255,0.85)');
+      gr.addColorStop(0.6, 'rgba(255,255,255,0.35)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, w);
+    });
+    function makeParticles(count, parent, { additive = true, tex = glowTex } = {}) {
+      const group = new THREE.Group();
+      const parts = [];
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
+        const s = new THREE.Sprite(m);
+        group.add(s);
+        parts.push({ s, m, ph: rnd(), sp: 0.75 + rnd() * 0.6, a: rnd() * Math.PI * 2, r: Math.sqrt(rnd()), k: 0.7 + rnd() * 0.6, vx: rnd() * 2 - 1, vy: rnd(), vz: rnd() * 2 - 1 });
+      }
+      parent.add(group);
+      return { group, parts };
+    }
+    function updatePuffs(sys, t, { intensity, radius, height, size, rise = 0.35, gray = 0.45, spread = 1.4 }) {
+      sys.group.visible = intensity > 0.01;
+      if (!sys.group.visible) return;
+      sys.parts.forEach((p, i) => {
+        const u = (((t * rise * p.sp + p.ph) % 1) + 1) % 1;
+        const rr = p.r * radius * (1 + spread * u);
+        p.s.position.set(Math.cos(p.a) * rr + Math.sin(t * 0.8 + i) * 0.05 * u, u * height, Math.sin(p.a) * rr);
+        const sc = size * p.k * (0.5 + 1.6 * u);
+        p.s.scale.set(sc, sc, 1);
+        p.m.color.setRGB(gray, gray, gray * 1.04);
+        p.m.opacity = intensity * Math.sin(Math.PI * u) * 0.5;
+      });
+    }
+    // Percikan listrik: semburan pendek berulang (pola deterministik dari waktu)
+    const hash = (n) => {
+      const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    function updateSparks(sys, t, { intensity, size = 0.03, reach = 0.18, rate = 7 }) {
+      sys.group.visible = intensity > 0.01;
+      if (!sys.group.visible) return;
+      const burst = Math.floor(t * rate);
+      const local = t * rate - burst;
+      const on = hash(burst) < 0.75 ? 1 : 0.15;
+      sys.parts.forEach((p) => {
+        const u = local;
+        const d = reach * (0.3 + 0.7 * p.r) * Math.min(1, u * 2.2);
+        p.s.position.set(p.vx * d, Math.abs(p.vy) * d * 1.2 - 4 * u * u * reach * 0.4, p.vz * d * 0.6);
+        const sc = size * (1 - u) * p.k;
+        p.s.scale.set(sc, sc, 1);
+        p.m.color.setRGB(1, 0.85 + 0.15 * p.r, 0.5 + 0.5 * p.vy);
+        p.m.opacity = intensity * on * (1 - u);
+      });
+    }
+
+    const junctionSmoke = makeParticles(22, room, { additive: false, tex: puffTex });
+    const junctionSparks = makeParticles(26, room);
+    const junctionGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff6a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    room.add(junctionGlow);
+
+    // Aliran arus (mode X-ray): bola cahaya bergerak dari colokan menuju alat
+    const flowGeo = new THREE.SphereGeometry(0.014, 8, 6);
+    for (const c of CABLES) {
+      const n = Math.round(clamp(5 + c.watts / 110, 5, 28));
+      const m = new THREE.MeshBasicMaterial({ toneMapped: false });
+      const load = clamp(c.watts / W_S1, 0, 1);
+      m.color.setRGB(1, lerp(0.95, 0.25, load), lerp(0.4, 0.08, load));
+      c.flow = new THREE.InstancedMesh(flowGeo, m, n);
+      c.flow.frustumCulled = false;
+      c.flowN = n;
+      c.flowSpeed = 0.18 + c.watts / 4200;
+      room.add(c.flow);
+    }
+    const _m4 = new THREE.Matrix4();
+    const _q = new THREE.Quaternion();
+    const _scl = new THREE.Vector3();
+    const _fp = new THREE.Vector3();
+
+    // =========================================================================
+    // 5. MAKRO COLOKAN (cutaway): kontak rapat vs kontak longgar
+    // =========================================================================
+    const lab = new THREE.Group();
+    lab.position.set(LAB_X, 0, 0);
+    scene.add(lab);
+    const gridTex = makeCanvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#0f172a';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(250,204,21,0.3)';
+      g.lineWidth = 2;
+      for (let i = 0; i <= 8; i++) {
+        g.beginPath(); g.moveTo(0, (i * h) / 8); g.lineTo(w, (i * h) / 8); g.stroke();
+        g.beginPath(); g.moveTo((i * w) / 8, 0); g.lineTo((i * w) / 8, h); g.stroke();
+      }
+    }, [6, 6]);
+    const labFloor = new THREE.Mesh(new THREE.CircleGeometry(8, 48), mat(0xffffff, 0.8, 0, { map: gridTex }));
+    labFloor.rotation.x = -Math.PI / 2;
+    lab.add(labFloor);
+    // Rumah stop kontak transparan
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.62, 0.9), new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.2, transparent: true, opacity: 0.18, depthWrite: false }));
+    housing.position.y = 0.55;
+    const housingEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.7, 0.62, 0.9)), new THREE.LineBasicMaterial({ color: 0xcbd5e1 }));
+    housingEdges.position.y = 0.55;
+    lab.add(housing, housingEdges);
+    // Kontak pegas kuningan: kiri rapat, kanan longgar
+    const brassL = mat(0xd6a43a, 0.3, 0.9, { emissive: 0x000000 });
+    const brassR = mat(0xd6a43a, 0.3, 0.9, { emissive: 0x000000 });
+    const PIN_X = 0.38;
+    for (const [sgn, gap, m] of [[-1, 0.0, brassL], [1, 0.05, brassR]]) {
+      for (const side of [-1, 1]) {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.42, 0.26), m);
+        plate.position.set(sgn * PIN_X + side * (0.07 + gap), 0.5, 0);
+        if (gap > 0) plate.rotation.z = side * 0.12;
+        lab.add(plate);
+      }
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 12), mat(0xb45309, 0.35, 0.8));
+      wire.rotation.z = Math.PI / 2;
+      wire.position.set(sgn * (PIN_X + 0.55), 0.34, 0);
+      lab.add(wire);
+    }
+    // Steker besar dengan dua pin
+    const bigPlug = new THREE.Group();
+    const bpBody = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.34, 0.6), mat(0xf1f5f9, 0.4));
+    bpBody.position.y = 1.28;
+    bigPlug.add(bpBody);
+    const pinMatL = mat(0xe5e7eb, 0.25, 0.9, { emissive: 0x000000 });
+    const pinMatR = mat(0xe5e7eb, 0.25, 0.9, { emissive: 0x000000 });
+    for (const [sgn, m] of [[-1, pinMatL], [1, pinMatR]]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 16), m);
+      pin.position.set(sgn * PIN_X, 0.75, 0);
+      bigPlug.add(pin);
+    }
+    const bpCable = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.6, 16), mat(0xf1f5f9, 0.5));
+    bpCable.position.y = 1.72;
+    bigPlug.add(bpCable);
+    lab.add(bigPlug);
+    // Lelehan plastik di sisi kontak longgar
+    const meltBlob = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14), mat(0x3f2a14, 0.6));
+    meltBlob.scale.set(1.0, 0.22, 0.8);
+    meltBlob.position.set(PIN_X + 0.05, 0.875, 0);
+    lab.add(meltBlob);
+    const labSparks = makeParticles(34, lab);
+    labSparks.group.position.set(PIN_X + 0.1, 0.62, 0.15);
+    const labSmoke = makeParticles(18, lab, { additive: false, tex: puffTex });
+    labSmoke.group.position.set(PIN_X + 0.05, 1.0, 0);
+
+    // =========================================================================
+    // 6. KAMERA KEYFRAME (dua key di waktu sama = cut)
+    // =========================================================================
+    const CAM_KEYS = [
+      { t: 0.0,  c: [-0.15, 2.2, 4.6], l: [-0.1, 0.75, -0.6] },
+      { t: 3.4,  c: [0.6, 1.5, 2.5],   l: [0.6, 0.25, -0.6] },   // ekstensi disambung
+      { t: 6.8,  c: [0.95, 1.45, 2.3], l: [0.95, 0.22, -0.5] },
+      { t: 10.2, c: [1.3, 1.95, 3.3],  l: [1.3, 0.45, -0.8] },   // semua alat dicolok
+      { t: 12.8, c: [0.6, 0.8, 0.95],  l: [0.4, 0.07, -0.72] },  // colokan pertama panas
+      { t: 15.6, c: [0.55, 0.7, 0.78], l: [0.4, 0.07, -0.72] },
+      { t: 19.6, c: [0.5, 0.62, 0.62], l: [0.4, 0.08, -0.72] },  // freeze
+      { t: 22.0, c: [0.95, 3.4, 6.6],  l: [0.95, 0.4, -0.8] },   // X-ray overview
+      { t: 27.6, c: [0.95, 3.6, 7.3],  l: [0.95, 0.45, -0.8] },
+      { t: 35.4, c: [0.95, 3.6, 7.3],  l: [0.95, 0.45, -0.8] },
+      { t: 37.0, c: [0.62, 0.55, 0.2], l: [0.2, 0.2, -1.0] },    // kabel utama ke dinding
+      { t: 39.8, c: [0.56, 0.5, 0.1],  l: [0.18, 0.22, -1.05] },
+      // --- CUT makro colokan ---
+      { t: 39.8, c: [L, 1.35, 4.5],    l: [L, 0.95, 0] },
+      { t: 41.6, c: [L - 0.1, 1.25, 4.0], l: [L, 0.9, 0] },
+      { t: 43.8, c: [L + 0.55, 1.25, 3.3], l: [L + 0.35, 0.8, 0] },
+      { t: 47.8, c: [L + 0.5, 1.2, 3.05], l: [L + 0.35, 0.8, 0] },
+      // --- CUT ke panel MCB ---
+      { t: 47.8, c: [-1.75, 1.65, 1.25], l: [-2.4, 1.5, -1.25] },
+      { t: 51.4, c: [-1.8, 1.7, 1.4],  l: [-2.4, 1.5, -1.25] },
+      { t: 53.0, c: [1.7, 2.0, 3.3],   l: [1.8, 0.6, -0.9] },    // pindah ke stop kontak dinding
+      { t: 58.6, c: [1.7, 2.0, 3.3],   l: [1.8, 0.6, -0.9] },
+      { t: 59.8, c: [1.0, 1.45, 1.95], l: [1.05, 0.08, -0.5] },  // lepas ekstensi bertumpuk
+      { t: 62.2, c: [1.0, 1.45, 1.95], l: [1.05, 0.08, -0.5] },
+      { t: 63.4, c: [0.45, 1.2, 1.3],  l: [0.25, 0.1, -0.78] },  // cek label ekstensi
+      { t: 69.8, c: [0.45, 1.2, 1.3],  l: [0.25, 0.1, -0.78] },
+      { t: 71.0, c: [-1.75, 1.65, 1.25], l: [-2.4, 1.5, -1.25] }, // matikan MCB
+      { t: 73.8, c: [-1.8, 1.7, 1.4],  l: [-2.4, 1.5, -1.25] },
+      { t: 75.2, c: [0.0, 2.0, 4.6],   l: [0.0, 0.85, -0.6] },
+      { t: 80.0, c: [0.0, 2.3, 5.4],   l: [0.0, 0.9, -0.6] },
+    ];
+    function evalCam(t) {
+      const copyKey = (k) => ({ c: [...k.c], l: [...k.l] });
+      if (t <= CAM_KEYS[0].t) return copyKey(CAM_KEYS[0]);
+      for (let i = 0; i < CAM_KEYS.length - 1; i++) {
+        const a = CAM_KEYS[i];
+        const b = CAM_KEYS[i + 1];
+        if (t <= b.t && b.t > a.t) {
+          const p = progress(t, a.t, b.t, easeInOutCubic);
+          return { c: a.c.map((v, k) => lerp(v, b.c[k], p)), l: a.l.map((v, k) => lerp(v, b.l[k], p)) };
+        }
+      }
+      return copyKey(CAM_KEYS[CAM_KEYS.length - 1]);
+    }
+    function track(t, keys) {
+      if (t <= keys[0][0]) return keys[0][1];
+      for (let i = 0; i < keys.length - 1; i++) {
+        const [ta, va] = keys[i];
+        const [tb, vb] = keys[i + 1];
+        if (t <= tb) return lerp(va, vb, progress(t, ta, tb, easeInOutCubic));
+      }
+      return keys[keys.length - 1][1];
+    }
+    function windowFade(t, sIn, eIn, sOut, eOut) {
+      const inP = progress(t, sIn, eIn, easeInOutCubic);
+      const outP = sOut == null ? 1 : 1 - progress(t, sOut, eOut, easeInOutCubic);
+      return clamp(inP * outP, 0, 1);
+    }
+    // Waktu efek diperlambat saat freeze "STOP!"
+    function fxClock(t) {
+      if (t < 15.8) return t;
+      if (t < 19.6) return 15.8 + (t - 15.8) * 0.1;
+      return 15.8 + 3.8 * 0.1 + (t - 19.6);
+    }
+
+    // =========================================================================
+    // 7. POSE BIMO
+    // =========================================================================
+    function poseBimo(t) {
+      bimo.rotation.y = track(t, [[0, 0.35], [72.0, 0.35], [74.4, 0.15]]);
+      const jump = Math.sin(Math.PI * progress(t, 13.6, 14.1)) * 0.16;
+      bimo.position.y = jump + 0.01 * Math.sin(t * 2.2);
+      let rX = 0.06 + 0.04 * Math.sin(t * 1.7);
+      let rZ = 0;
+      let lX = 0.06 + 0.04 * Math.sin(t * 1.7 + 1);
+      let lZ = 0;
+      if (t >= 3.4 && t < 7.0) rX = track(t, [[3.4, 0.06], [3.8, -0.75], [6.6, -0.75], [7.0, 0.06]]);
+      if (t >= 7.0 && t < 10.3) rX = track(t, [[7.0, 0.06], [7.3, -1.25], [10.0, -1.25], [10.3, 0.06]]);
+      if (t >= 10.4 && t < 13.5) { rX = track(t, [[10.4, 0.06], [10.8, -2.45], [13.2, -2.45], [13.5, 0.06]]); rZ = 0.55; }
+      if (t >= 13.6 && t < 20.5) { rX = -2.8; rZ = 0.4; lX = -2.8; lZ = -0.4; }
+      if (t >= 51.6 && t < 58.6) rX = track(t, [[51.6, 0.06], [52.1, -1.35], [58.2, -1.35], [58.6, 0.06]]);
+      if (t >= 58.8 && t < 62.2) { const p = windowFade(t, 58.8, 59.3, 61.8, 62.2); rX = -1.35 * p; lX = -1.35 * p; rZ = -0.55 * p; lZ = 0.55 * p; }
+      if (t >= 70.0 && t < 73.8) lX = track(t, [[70.0, 0.06], [70.5, -1.5], [73.4, -1.5], [73.8, 0.06]]);
+      if (t >= 74.2) { rX = lerp(0.06, -2.3, progress(t, 74.2, 74.9, easeInOutCubic)); rZ = lerp(0, 0.35, progress(t, 74.2, 74.9)); }
+      rArm.pivot.rotation.set(rX, 0, rZ);
+      lArm.pivot.rotation.set(lX, 0, lZ);
+      headGroup.rotation.x = t > 10.4 && t < 13.5 ? -0.18 : 0.04 * Math.sin(t * 1.3);
+      headGroup.rotation.y = t > 7.0 && t < 10.3 ? 0.35 : t > 70 && t < 73.8 ? -0.5 : 0;
+      const worried = t >= 10.4 && t < 21;
+      mouthO.visible = worried;
+      smile.visible = !worried;
+      for (const b of brows) b.position.y = t >= 13.6 && t < 21 ? 0.175 : t >= 10.4 && t < 13.6 ? 0.13 : 0.145;
+    }
+
+    // =========================================================================
+    // 8. OVERLAY 2D
+    // =========================================================================
+    function project3D(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
+    }
+    const FONT = '"Segoe UI", system-ui, Arial, sans-serif';
+
+    function drawCallout(ctx, bx, by, title, desc, color, target3D, fade = 1) {
+      if (fade <= 0.02) return;
+      const pt = project3D(target3D[0], target3D[1], target3D[2]);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = `800 34px ${FONT}`;
+      const tw = ctx.measureText(title).width;
+      ctx.font = `600 25px ${FONT}`;
+      const dw = ctx.measureText(desc).width;
+      const bw = clamp(Math.max(tw, dw) + 74, 520, 980);
+      const bh = 114;
+      const sx = bx + (pt.x > bx ? 40 : pt.x < bx ? -40 : 0);
+      const sy = by + bh / 2 - 2;
+      const dx = pt.x - sx;
+      const dy = pt.y - sy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const tipX = pt.x - (dx / dist) * 20;
+      const tipY = pt.y - (dy / dist) * 20;
+      const ctrlX = sx + dx * 0.25 + (pt.x >= bx ? -75 : 75);
+      const ctrlY = sy + dy * 0.62;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+      ctx.stroke();
+      const angle = Math.atan2(tipY - ctrlY, tipX - ctrlX);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(tipX + Math.cos(angle) * 6, tipY + Math.sin(angle) * 6);
+      ctx.lineTo(tipX - 22 * Math.cos(angle - 0.52), tipY - 22 * Math.sin(angle - 0.52));
+      ctx.lineTo(tipX - 22 * Math.cos(angle + 0.52), tipY - 22 * Math.sin(angle + 0.52));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.globalAlpha = fade * 0.28;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = fade;
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.42)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      drawRoundedRect(ctx, bx - bw / 2, by - bh / 2, bw, bh, 24);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = color;
+      drawRoundedRect(ctx, bx - bw / 2 + 12, by - bh / 2 + 16, 10, bh - 32, 6);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 34px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, bx - bw / 2 + 38, by - 18);
+      ctx.fillStyle = '#475569';
+      ctx.font = `600 25px ${FONT}`;
+      ctx.fillText(desc, bx - bw / 2 + 38, by + 22);
+      ctx.restore();
+    }
+
+    const junctionPos = () => socketWorld(0, 3).add(v3(0, 0.08, 0));
+    const CALLOUTS = [
+      [3.8, 6.8, '🔌 Ekstensi Disambung ke Ekstensi', 'Disebut "daisy chain" / colokan bertumpuk', '#0284c7', () => socketWorld(1, 3).toArray()],
+      [10.4, 13.4, '🌡️ Colokan Pertama Mulai Panas', 'Bau hangus = plastik mulai meleleh!', '#ea580c', () => junctionPos().toArray()],
+      [23.6, 27.6, '⚡ Semua Arus Lewat Colokan Pertama', 'Satu kabel menanggung beban semua alat', '#facc15', () => [0.12, 0.38, -1.25]],
+      [39.9, 41.7, '✅ Kontak Rapat', 'Hambatan kecil, panas sedikit', '#16a34a', () => [L - PIN_X, 0.55, 0.15]],
+      [41.7, 43.6, '⚠️ Kontak Longgar', 'Hambatan besar = titik panas', '#ea580c', () => [L + PIN_X + 0.1, 0.55, 0.15]],
+      [43.8, 47.6, '⚡ Percikan Listrik (Arcing)', 'Sangat panas: plastik meleleh, bisa terbakar', '#dc2626', () => [L + PIN_X + 0.1, 0.65, 0.15]],
+      [47.9, 51.4, '🎛️ MCB Rumah', 'Memutus arus berlebih, bukan panas di colokan', '#0284c7', () => [-2.4, 1.5, -1.22]],
+      [51.6, 58.6, '1. Alat Besar → Stop Kontak Dinding', 'Satu stop kontak untuk satu alat berdaya besar', '#16a34a', () => [1.55, 0.82, -1.25]],
+      [58.8, 62.2, '2. Jangan Sambung Ekstensi ke Ekstensi', 'Cukup satu ekstensi, langsung ke dinding', '#dc2626', () => [0.28, 0.08, -0.72]],
+      [70.0, 73.8, '🚨 Berasap? Matikan MCB Dulu', 'Jangan pegang colokan & jangan siram air!', '#dc2626', () => [-2.4, 1.5, -1.22]],
+    ];
+    function drawCallouts(ctx, t) {
+      for (const [s, e, title, desc, col, target] of CALLOUTS) {
+        if (t >= s && t <= e) drawCallout(ctx, 540, 330, title, desc, col, target(), windowFade(t, s, s + 0.38, e - 0.35, e));
+      }
+    }
+
+    function drawChip(ctx, text, bg, alpha, y = 230) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 34px ${FONT}`;
+      const w = ctx.measureText(text).width + 64;
+      ctx.fillStyle = bg;
+      drawRoundedRect(ctx, 540 - w / 2, y - 32, w, 64, 32);
+      ctx.fill();
+      ctx.fillStyle = bg === '#facc15' ? '#0f172a' : '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 540, y + 1);
+      ctx.restore();
+    }
+    function drawPill(ctx, x, y, text, bg, fg, alpha, size = 30) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `900 ${size}px ${FONT}`;
+      const w = ctx.measureText(text).width + 36;
+      const h = size + 22;
+      const s = 0.7 + 0.3 * alpha;
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = bg;
+      drawRoundedRect(ctx, -w / 2, -h / 2, w, h, h / 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 2);
+      ctx.restore();
+    }
+    function drawCard(ctx, cx, cy, w, h, alpha, drawInner) {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const s = 0.92 + 0.08 * alpha;
+      ctx.translate(cx, cy);
+      ctx.scale(s, s);
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      drawRoundedRect(ctx, -w / 2, -h / 2, w, h, 34);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      drawInner(ctx);
+      ctx.restore();
+    }
+
+    function drawStopStamp(ctx, t) {
+      const a = windowFade(t, 15.8, 16.05, 19.3, 19.7);
+      if (a <= 0.01) return;
+      ctx.save();
+      ctx.fillStyle = `rgba(15, 23, 42, ${0.38 * a})`;
+      ctx.fillRect(0, 0, W, H);
+      const pop = easeOutCubic(progress(t, 15.8, 16.1));
+      const s = (0.55 + 0.45 * pop) * (1 + 0.025 * Math.sin(t * 9));
+      ctx.translate(540, 560);
+      ctx.rotate(-0.07);
+      ctx.scale(s, s);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 12;
+      drawRoundedRect(ctx, -420, -150, 840, 300, 40);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 150px ${FONT}`;
+      ctx.fillText('STOP!', 0, -42);
+      ctx.font = `900 58px ${FONT}`;
+      ctx.fillText('JANGAN BERTUMPUK!', 0, 88);
+      ctx.restore();
+    }
+
+    // Label watt tiap alat + total di colokan pertama (mode X-ray)
+    const WATT_TAGS = [
+      [27.9, '🖥️ PC + monitor 350 W', () => [-0.9, 1.45, -1.0]],
+      [28.5, '🍚 Rice cooker 400 W', () => [1.32, 0.98, -0.95]],
+      [29.1, '☕ Teko listrik 1.000 W', () => [1.9, 1.18, -0.95]],
+      [29.7, '👕 Setrika 350 W', () => [2.45, 0.85, -0.95]],
+      [30.3, '💧 Dispenser 350 W', () => [3.15, 1.55, -0.95]],
+    ];
+    function drawWattTags(ctx, t) {
+      const out = 1 - progress(t, 35.0, 35.5);
+      if (t < 27.8 || out <= 0) return;
+      for (const [s, txt, pos] of WATT_TAGS) {
+        const p = project3D(...pos());
+        drawPill(ctx, clamp(p.x, 200, 880), p.y, txt, 'rgba(15,23,42,0.88)', '#fde68a', progress(t, s, s + 0.3, easeOutCubic) * out, 28);
+      }
+      const p = project3D(0.12, 0.38, -1.25);
+      drawPill(ctx, clamp(p.x, 260, 820), p.y + 70, 'Σ 2.450 W ≈ 11 A', '#dc2626', '#ffffff', progress(t, 30.9, 31.3, easeOutCubic) * out, 40);
+    }
+    function drawLimitCard(ctx, t) {
+      const a = windowFade(t, 31.8, 32.2, 35.0, 35.4);
+      drawCard(ctx, 540, 360, 820, 250, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `800 34px ${FONT}`;
+        g.fillText('Batas kabel ekstensi biasa', 0, -78);
+        g.font = `900 58px ${FONT}`;
+        g.fillStyle = '#16a34a';
+        g.fillText('10 A ≈ 2.200 W', 0, -12);
+        g.font = `900 40px ${FONT}`;
+        g.fillStyle = '#dc2626';
+        g.fillText('Beban 2.450 W → KELEBIHAN!', 0, 62);
+      });
+    }
+    function drawHeatChart(ctx, t) {
+      const a = windowFade(t, 35.6, 36.0, 39.2, 39.6);
+      drawCard(ctx, 540, 400, 820, 380, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `900 42px ${FONT}`;
+        g.fillText('Panas kabel = I² × R', 0, -140);
+        const grow = progress(t, 36.2, 37.6, easeOutCubic);
+        const rows = [['Arus 1×', 1, '#f59e0b', 'panas 1×'], ['Arus 2×', 4, '#dc2626', 'panas 4×!']];
+        rows.forEach(([lab, v, col, tag], i) => {
+          const y = -45 + i * 110;
+          g.textAlign = 'left';
+          g.fillStyle = '#334155';
+          g.font = `800 32px ${FONT}`;
+          g.fillText(lab, -370, y);
+          g.fillStyle = '#e2e8f0';
+          drawRoundedRect(g, -220, y - 26, 520, 52, 14);
+          g.fill();
+          g.fillStyle = col;
+          drawRoundedRect(g, -220, y - 26, Math.max(30, 520 * (v / 4) * grow), 52, 14);
+          g.fill();
+          g.fillStyle = '#ffffff';
+          g.font = `900 28px ${FONT}`;
+          g.fillText(tag, -205, y + 2);
+          g.textAlign = 'center';
+        });
+      });
+    }
+    function drawRedX(ctx, t) {
+      const a = windowFade(t, 58.9, 59.2, 59.9, 60.2);
+      if (a <= 0.01) return;
+      for (const si of [1, 2]) {
+        const c = strips[si].position;
+        const p = project3D(c.x, 0.05, c.z);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        const d = 70 * easeOutCubic(progress(t, 58.9, 59.25));
+        ctx.beginPath();
+        ctx.moveTo(p.x - d, p.y - d); ctx.lineTo(p.x + d, p.y + d);
+        ctx.moveTo(p.x - d, p.y + d); ctx.lineTo(p.x + d, p.y - d);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    function drawLabelCard(ctx, t) {
+      const a = windowFade(t, 62.4, 62.8, 65.6, 66.0);
+      drawCard(ctx, 540, 520, 860, 520, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `900 42px ${FONT}`;
+        g.fillText('🏷️ Cek Label Ekstensi', 0, -195);
+        g.fillStyle = '#f1f5f9';
+        drawRoundedRect(g, -300, -150, 600, 130, 18);
+        g.fill();
+        g.strokeStyle = '#334155';
+        g.lineWidth = 4;
+        drawRoundedRect(g, -300, -150, 600, 130, 18);
+        g.stroke();
+        g.fillStyle = '#0f172a';
+        g.font = `900 52px ${FONT}`;
+        g.fillText('10A  250V~', 0, -108);
+        g.font = `800 32px ${FONT}`;
+        g.fillStyle = '#475569';
+        g.fillText('Maks. 2.200 W', 0, -55);
+        g.textAlign = 'left';
+        g.font = `800 31px ${FONT}`;
+        const l1 = progress(t, 63.4, 63.8);
+        const l2 = progress(t, 64.2, 64.6);
+        g.globalAlpha *= 1;
+        g.save();
+        g.globalAlpha *= l1;
+        g.fillStyle = '#16a34a';
+        g.fillText('✅ PC + monitor + lampu = 350 W', -360, 40);
+        g.restore();
+        g.save();
+        g.globalAlpha *= l2;
+        g.fillStyle = '#dc2626';
+        g.fillText('❌ Teko 1.000 W + setrika + rice', -360, 110);
+        g.fillText('     cooker digabung = kelebihan', -360, 155);
+        g.restore();
+      });
+    }
+    function drawSniCard(ctx, t) {
+      const a = windowFade(t, 66.2, 66.6, 69.4, 69.8);
+      drawCard(ctx, 540, 520, 860, 470, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `900 42px ${FONT}`;
+        g.fillText('Pilih & Pakai dengan Benar', 0, -170);
+        const rows = [
+          ['✅', 'Ber-SNI, kabel tebal', '#16a34a'],
+          ['✅', 'Ada saklar & pengaman', '#16a34a'],
+          ['❌', 'Jangan dipakai tergulung', '#dc2626'],
+          ['❌', 'Kabel panas / meleleh? Ganti!', '#dc2626'],
+        ];
+        g.textAlign = 'left';
+        rows.forEach(([ico, txt, col], i) => {
+          const ap = progress(t, 66.6 + i * 0.4, 67.0 + i * 0.4, easeOutCubic);
+          g.save();
+          g.globalAlpha *= ap;
+          g.translate((1 - ap) * -30, 0);
+          g.fillStyle = col;
+          g.font = `900 36px ${FONT}`;
+          g.fillText(`${ico} ${txt}`, -340, -80 + i * 82);
+          g.restore();
+        });
+      });
+    }
+    function drawSummaryCard(ctx, t) {
+      const a = windowFade(t, 74.0, 74.5, 79.4, 80.0);
+      drawCard(ctx, 540, 560, 880, 600, a, (g) => {
+        g.fillStyle = '#0f172a';
+        g.font = `900 44px ${FONT}`;
+        g.fillText('Biar Colokan Aman:', 0, -235);
+        const rows = [['1', '🔌', 'Alat besar', '→ stop kontak dinding', '#16a34a'], ['2', '🚫', 'Jangan', 'sambung bertumpuk', '#dc2626'], ['3', '🏷️', 'Cek watt', '& pakai kabel SNI', '#0284c7']];
+        rows.forEach(([n, ico, big, small, col], i) => {
+          const y = -125 + i * 105;
+          const ap = progress(t, 74.4 + i * 0.35, 74.8 + i * 0.35, easeOutCubic);
+          g.save();
+          g.globalAlpha *= ap;
+          g.translate((1 - ap) * -40, 0);
+          g.fillStyle = col;
+          g.beginPath();
+          g.arc(-330, y, 34, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#ffffff';
+          g.font = `900 38px ${FONT}`;
+          g.fillText(n, -330, y + 2);
+          g.textAlign = 'left';
+          g.font = `900 42px ${FONT}`;
+          g.fillStyle = '#0f172a';
+          g.fillText(`${ico} ${big}`, -275, y);
+          const bw = g.measureText(`${ico} ${big} `).width;
+          g.font = `600 32px ${FONT}`;
+          g.fillStyle = '#475569';
+          g.fillText(small, -275 + bw, y + 3);
+          g.restore();
+        });
+        const warn = progress(t, 75.8, 76.3, easeOutCubic);
+        g.globalAlpha *= warn;
+        g.fillStyle = '#dc2626';
+        drawRoundedRect(g, -360, 170, 720, 84, 24);
+        g.fill();
+        g.fillStyle = '#ffffff';
+        g.font = `900 40px ${FONT}`;
+        g.font = `900 33px ${FONT}`;
+        g.fillText('SATU STOP KONTAK, JANGAN NUMPUK!', 0, 214);
+      });
+    }
+    function flashAlpha(t) {
+      let a = 0;
+      for (const c of [39.8, 47.8]) a = Math.max(a, 1 - Math.abs(t - c) / 0.3);
+      return clamp(a, 0, 1);
+    }
+
+    // =========================================================================
+    // 9. UPDATE PER WAKTU
+    // =========================================================================
+
+
+    const _c1 = new THREE.Color();
+    const HOT = new THREE.Color(0xff4d00);
+
+    function updateScene3D(time) {
+      const inLab = time >= 39.8 && time < 47.8;
+      room.visible = !inLab;
+      lab.visible = inLab;
+      const fx = fxClock(time);
+      const xr = windowFade(time, 19.8, 21.0, 39.0, 39.8);
+
+      // Latar & redup dekorasi saat X-ray
+      scene.background.copy(bgRoom).lerp(bgXray, inLab ? 1 : xr);
+      roomColorMats.forEach((m, i) => m.color.copy(roomBaseColors[i]).lerp(bgXray, xr * 0.85));
+      hemiLight.intensity = inLab ? 0.5 : lerp(1.1, 0.45, xr);
+      keyLight.intensity = inLab ? 1.1 : lerp(2.0, 0.6, xr);
+      setGroupOpacity(decor, 1 - 0.8 * xr);
+      bimo.visible = !(time >= 20.4 && time < 51.6);
+      if (bimo.visible) setGroupOpacity(bimo, 1 - xr);
+      poseBimo(time);
+
+      // Ekstensi 2 & 3 muncul (disambung) lalu dilepas di bagian solusi
+      const s2In = progress(time, 3.8, 4.3, easeOutCubic);
+      const s3In = progress(time, 5.2, 5.7, easeOutCubic);
+      const removeP = progress(time, 60.0, 61.0, easeInOutCubic);
+      strips[1].position.set(STRIP_POS[1].x, (1 - s2In) * 0.5, STRIP_POS[1].z);
+      strips[2].position.set(STRIP_POS[2].x, (1 - s3In) * 0.5, STRIP_POS[2].z);
+      strips.forEach((s) => s.updateMatrixWorld(true));
+      const chainAlpha = [1, s2In * (1 - removeP), s3In * (1 - removeP)];
+      setGroupOpacity(strips[1], chainAlpha[1]);
+      setGroupOpacity(strips[2], chainAlpha[2]);
+
+      // Steker & kabel
+      for (const c of CABLES) {
+        buildCable(c, time);
+        const alpha = c.id === 's2' ? chainAlpha[1] : c.id === 's3' ? chainAlpha[2] : 1;
+        setGroupOpacity(c.group, alpha);
+      }
+
+      // Panas: naik setelah semua alat dicolok, turun setelah beban dipindah ke dinding
+      const heat = progress(time, 9.4, 13.6) * (1 - progress(time, 55.8, 60.5));
+      const heatMain = heat * (inLab ? 0 : 1);
+      const s1Cable = CABLES[0];
+      _c1.set(0xf8fafc).lerp(HOT, heatMain * 0.75);
+      s1Cable.mat.color.copy(_c1);
+      s1Cable.mat.emissive.copy(HOT).multiplyScalar(heatMain * 0.55);
+      CABLES[1].mat.emissive.copy(HOT).multiplyScalar(heatMain * 0.35);
+      strips[0].userData.bodyMat.emissive.copy(HOT).multiplyScalar(heatMain * 0.35);
+      CABLES[1].plug.userData.plugMat.emissive.copy(HOT).multiplyScalar(heatMain * 0.7);
+      s1Cable.plug.userData.plugMat.emissive.copy(HOT).multiplyScalar(heatMain * 0.5);
+
+      // Asap, percikan & cahaya oranye di sambungan colokan pertama
+      const jp = junctionPos();
+      const smokeLv = progress(time, 10.8, 13.0) * (1 - progress(time, 21.0, 22.0)) * (1 - xr * 0.5);
+      junctionSmoke.group.position.copy(jp);
+      updatePuffs(junctionSmoke, fx, { intensity: smokeLv * 0.6, radius: 0.02, height: 0.45, size: 0.055, rise: 0.4, gray: 0.4, spread: 1.0 });
+      const sparkLv = (time >= 13.6 && time < 20.2 ? 1 : 0) + (xr > 0.3 && time < 39 ? 0.35 : 0);
+      junctionSparks.group.position.copy(jp).add(v3(0, -0.04, 0));
+      updateSparks(junctionSparks, fx, { intensity: sparkLv, size: 0.035, reach: 0.16, rate: time < 15.8 ? 8 : 5 });
+      junctionGlow.position.copy(jp).add(v3(0, -0.05, 0));
+      const glowA = heatMain * (0.55 + 0.25 * Math.sin(fx * 13));
+      junctionGlow.material.opacity = glowA;
+      junctionGlow.scale.setScalar(0.12 + 0.1 * heatMain);
+      hotLight.position.copy(jp);
+      hotLight.intensity = (heatMain * 1.6 + (sparkLv > 0.9 ? 2.5 * hash(Math.floor(fx * 8)) : 0)) * (inLab ? 0 : 1);
+
+      // Lampu & monitor berkedip saat percikan
+      const flicker = time >= 13.6 && time < 15.8 && hash(Math.floor(time * 18)) < 0.35;
+      lampBulbMat.color.setHex(flicker ? 0x57534e : 0xfff7d6);
+      screenMat.color.setHex(flicker ? 0x334155 : 0xffffff);
+
+      // LED alat menyala setelah dicolok; mati saat MCB dimatikan
+      const mcbOff = progress(time, 71.0, 71.25);
+      const power = 1 - mcbOff * (time < 74.5 ? 1 : 0);
+      const ledOn = { rice: time > 7.4, kettle: time > 8.0, iron: time > 8.6, disp: time > 9.2 };
+      for (const k of Object.keys(ledMats)) ledMats[k].color.setHex(ledOn[k] && power > 0.5 ? ledMats[k].userData.on : 0x334155);
+      pcLedMat.color.setHex(power > 0.5 ? 0x22d3ee : 0x1e293b);
+      if (power < 0.5) { lampBulbMat.color.setHex(0x57534e); screenMat.color.setHex(0x111827); }
+      // Tuas MCB utama turun (OFF) lalu naik lagi setelah penutup
+      const leverDown = lerp(0, 2.2, mcbOff) * (1 - progress(time, 74.5, 75.0));
+      mcbToggles[0].rotation.x = leverDown;
+      mcbToggles[1].rotation.x = leverDown; // MCB utama 2 kutub (tuas merah) turun bersamaan
+
+      // Aliran arus mode X-ray
+      const flowOn = xr > 0.15 && time < 39.8;
+      for (const c of CABLES) {
+        c.flow.visible = flowOn && !!c.curve;
+        if (!c.flow.visible) continue;
+        for (let i = 0; i < c.flowN; i++) {
+          const u = 1 - ((((time * c.flowSpeed + i / c.flowN) % 1) + 1) % 1);
+          c.curve.getPointAt(clamp(u, 0, 1), _fp);
+          const sc = 0.55 + 0.5 * (c.watts / W_S1);
+          _scl.set(sc, sc, sc);
+          _m4.compose(_fp, _q, _scl);
+          c.flow.setMatrixAt(i, _m4);
+        }
+        c.flow.instanceMatrix.needsUpdate = true;
+      }
+      // Kabel lebih terang saat X-ray
+      for (const c of CABLES) if (c !== s1Cable && c !== CABLES[1]) c.mat.emissive.setRGB(0.05 * xr, 0.12 * xr, 0.2 * xr);
+
+      // Makro colokan
+      if (inLab) {
+        const hotR = progress(time, 41.6, 43.4);
+        brassR.emissive.copy(HOT).multiplyScalar(hotR * 0.6);
+        pinMatR.emissive.copy(HOT).multiplyScalar(hotR * 0.5);
+        brassL.emissive.setRGB(0, 0.05, 0.02);
+        const arc = progress(time, 42.4, 43.0);
+        labSparks.group.visible = true;
+        updateSparks(labSparks, time, { intensity: arc, size: 0.11, reach: 0.4, rate: 6 });
+        labSparkLight.intensity = arc * (2 + 4 * hash(Math.floor(time * 6)));
+        const melt = progress(time, 43.8, 47.4, easeOutCubic);
+        meltBlob.visible = melt > 0.02;
+        meltBlob.scale.set(1.0 * melt, 0.22 * melt, 0.8 * melt);
+        updatePuffs(labSmoke, time, { intensity: melt * 0.8, radius: 0.1, height: 1.6, size: 0.4, rise: 0.35, gray: 0.5 });
+        housing.material.color.setRGB(lerp(0.97, 0.55, melt), lerp(0.98, 0.42, melt), lerp(0.99, 0.3, melt));
+      }
+
+      // Kamera
+      const cam = evalCam(time);
+      const wantFov = inLab ? 40 : 50;
+      if (camera.fov !== wantFov) { camera.fov = wantFov; camera.updateProjectionMatrix(); }
+      camera.position.set(cam.c[0], cam.c[1], cam.c[2]);
+      camera.lookAt(cam.l[0], cam.l[1], cam.l[2]);
+      const shake = (time >= 13.6 && time < 14.4 ? 0.012 * (1 - progress(time, 13.6, 14.4)) : 0) + (inLab && time > 42.4 && time < 43.2 ? 0.01 : 0);
+      if (shake > 0) {
+        camera.position.x += Math.sin(time * 61) * shake;
+        camera.position.y += Math.cos(time * 53) * shake;
+      }
+
+      Object.assign(sfxState, { heat: heatMain, sparkLv: inLab ? progress(time, 42.4, 43.0) * 1.2 : sparkLv, xr, inLab, power, kettleOn: time > 8.0 && power > 0.5 && time < 61 });
+
+      renderer.render(scene, camera);
+
+      // Komposit 2D
+      compCtx.clearRect(0, 0, W, H);
+      compCtx.drawImage(glCanvas, 0, 0);
+      const activeWm = xr > 0.5 || inLab ? wmLightImg : wmDarkImg;
+      if (activeWm.complete && activeWm.naturalWidth > 0) {
+        const drawH = 74;
+        const drawW = drawH * (activeWm.naturalWidth / activeWm.naturalHeight);
+        compCtx.save();
+        compCtx.globalAlpha = 0.9;
+        compCtx.drawImage(activeWm, 36, 108, drawW, drawH);
+        compCtx.restore();
+      }
+      const busy = (time > 31.6 && time < 39.8);
+      drawChip(compCtx, '⚡ MODE X-RAY', '#facc15', windowFade(time, 20.2, 20.7, 38.9, 39.4) * (busy ? 0 : 1));
+      drawChip(compCtx, '🔬 MAKRO: DI DALAM COLOKAN', '#0284c7', windowFade(time, 39.9, 40.3, 47.3, 47.7));
+      drawCallouts(compCtx, time);
+      drawWattTags(compCtx, time);
+      drawLimitCard(compCtx, time);
+      drawHeatChart(compCtx, time);
+      drawRedX(compCtx, time);
+      drawLabelCard(compCtx, time);
+      drawSniCard(compCtx, time);
+      drawStopStamp(compCtx, time);
+      drawSummaryCard(compCtx, time);
+      drawSubtitles(compCtx, EXTENSION_CORD_SUBTITLES, time, W, H);
+      const fa = flashAlpha(time);
+      if (fa > 0) {
+        compCtx.fillStyle = `rgba(255, 255, 255, ${fa})`;
+        compCtx.fillRect(0, 0, W, H);
+      }
+    }
+
+    // =========================================================================
+    // 10. AUDIO: VOICEOVER + EFEK SUARA PROSEDURAL (ikut terekam)
+    // =========================================================================
+    let currentTime = 0;
+    let isPlaying = true;
+    let lastTs = performance.now();
+    const scrubber = document.getElementById('scrubber');
+    const timeLabel = document.getElementById('timeLabel');
+    const actLabel = document.getElementById('actLabel');
+    const playBtn = document.getElementById('playBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const audioBtn = document.getElementById('audioBtn');
+    const recordBtn = document.getElementById('recordBtn');
+
+    let audioCtx = null;
+    let audioDest = null;
+    let audioMuted = false;
+    function ensureAudioGraph() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return audioDest;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+      audioDest = audioCtx.createMediaStreamDestination();
+      const srcNode = audioCtx.createMediaElementSource(voAudio);
+      const voGain = audioCtx.createGain();
+      srcNode.connect(voGain);
+      voGain.connect(audioCtx.destination);
+      voGain.connect(audioDest);
+      initSfx();
+      return audioDest;
+    }
+    function playVoiceoverFrom(t) {
+      ensureAudioGraph();
+      if (audioMuted || !voAvailable) return;
+      voAudio.currentTime = clamp(t, 0, DURATION - 0.1);
+      voAudio.play().then(() => { audioBtn.textContent = '🔊 Suara: Aktif'; }).catch(() => {});
+    }
+
+    const sfx = { ready: false };
+    let sfxVolume = 0.65;
+    let sfxPrevTime = -1;
+    function makeNoiseBuffer(seconds, brown) {
+      const len = Math.floor(audioCtx.sampleRate * seconds);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+      }
+      return buf;
+    }
+    const sfxFilter = (type, freq, q = 0.7) => {
+      const f = audioCtx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      return f;
+    };
+    const sfxGain = (v = 0) => {
+      const g = audioCtx.createGain();
+      g.gain.value = v;
+      return g;
+    };
+    const sfxOsc = (type, freq) => {
+      const o = audioCtx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      o.start();
+      return o;
+    };
+    const setP = (param, v, tc = 0.06) => param.setTargetAtTime(v, audioCtx.currentTime, tc);
+
+    function initSfx() {
+      if (sfx.ready || !audioCtx) return;
+      sfx.white = makeNoiseBuffer(3, false);
+      sfx.brown = makeNoiseBuffer(4, true);
+      sfx.master = sfxGain(0);
+      sfx.master.connect(audioCtx.destination);
+      sfx.master.connect(audioDest);
+      sfx.bus = audioCtx.createDynamicsCompressor();
+      sfx.bus.threshold.value = -20;
+      sfx.bus.ratio.value = 4;
+      sfx.bus.connect(sfx.master);
+      const loopLayer = (buf, filters, offset) => {
+        const g = sfxGain();
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        let node = src;
+        for (const f of filters) node = node.connect(f);
+        node.connect(g).connect(sfx.bus);
+        src.start(0, offset);
+        return g;
+      };
+      sfx.room = loopLayer(sfx.brown, [sfxFilter('lowpass', 220, 0.5)], 0);
+      // Kipas PC
+      sfx.fan = loopLayer(sfx.white, [sfxFilter('bandpass', 900, 0.8)], 0.5);
+      sfxOsc('sine', 118).connect(sfxGain(0.15)).connect(sfx.fan);
+      // Dengung listrik 100 Hz (makin keras saat panas / X-ray)
+      sfx.buzzF = sfxFilter('lowpass', 300, 1.5);
+      sfx.buzz = sfxGain();
+      sfxOsc('sawtooth', 100).connect(sfx.buzzF).connect(sfx.buzz).connect(sfx.bus);
+      // Teko mendidih
+      sfx.boilF = sfxFilter('bandpass', 420, 2.5);
+      sfx.boil = loopLayer(sfx.brown, [sfx.boilF], 1.2);
+      sfxOsc('sine', 6).connect(sfxGain(150)).connect(sfx.boilF.frequency);
+      sfx.ready = true;
+    }
+    function sfxBurst({ peak = 0.3, dur = 0.3, type = 'lowpass', f0 = 1000, f1 = null, brown = false, delay = 0, attack = 0.005 }) {
+      const t0 = audioCtx.currentTime + delay;
+      const src = audioCtx.createBufferSource();
+      src.buffer = brown ? sfx.brown : sfx.white;
+      const f = sfxFilter(type, f0, 0.9);
+      if (f1) {
+        f.frequency.setValueAtTime(f0, t0);
+        f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      }
+      const g = sfxGain(0.0001);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f).connect(g).connect(sfx.bus);
+      src.start(t0, Math.random() * 1.5);
+      src.stop(t0 + dur + 0.05);
+    }
+    function sfxTone({ freq, freq1 = null, dur = 0.3, peak = 0.08, type = 'sine', delay = 0, attack = 0.01 }) {
+      const t0 = audioCtx.currentTime + delay;
+      const o = audioCtx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      if (freq1) o.frequency.exponentialRampToValueAtTime(freq1, t0 + dur);
+      const g = sfxGain(0.0001);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(sfx.bus);
+      o.start(t0);
+      o.stop(t0 + dur + 0.05);
+    }
+    const sfxWhoosh = (up = true, peak = 0.18, dur = 0.7) => sfxBurst({ peak, dur, type: 'bandpass', f0: up ? 300 : 3000, f1: up ? 3000 : 280, attack: dur * 0.45 });
+    const sfxPlugIn = (delay = 0) => {
+      // "Klek!" steker masuk
+      sfxBurst({ peak: 0.32, dur: 0.05, type: 'bandpass', f0: 2400, delay });
+      sfxTone({ freq: 180, freq1: 90, dur: 0.08, peak: 0.12, delay });
+    };
+    const sfxZap = () => {
+      // "CETAR!" percikan listrik
+      sfxBurst({ peak: 0.55, dur: 0.35, type: 'highpass', f0: 1500, attack: 0.002 });
+      sfxTone({ freq: 1800, freq1: 300, dur: 0.3, peak: 0.12, type: 'square' });
+      sfxTone({ freq: 70, freq1: 40, dur: 0.5, peak: 0.3 });
+    };
+    const sfxStopHit = () => {
+      sfxTone({ freq: 70, freq1: 35, dur: 0.9, peak: 0.4 });
+      sfxBurst({ peak: 0.3, dur: 0.35, type: 'bandpass', f0: 2500, f1: 600, attack: 0.01 });
+    };
+    const sfxScan = (up) => {
+      sfxTone({ freq: up ? 220 : 1400, freq1: up ? 1400 : 200, dur: 1.4, peak: 0.07, attack: 0.3 });
+      sfxWhoosh(up, 0.14, 1.2);
+    };
+    const sfxPop = (delay = 0, hz = 880) => sfxTone({ freq: hz, freq1: hz * 1.5, dur: 0.14, peak: 0.07, type: 'triangle', delay, attack: 0.005 });
+    const sfxWarn = () => { for (let k = 0; k < 2; k++) sfxTone({ freq: 440, dur: 0.18, peak: 0.08, type: 'square', delay: k * 0.25 }); };
+    const sfxUnplug = (delay = 0) => sfxBurst({ peak: 0.2, dur: 0.06, type: 'bandpass', f0: 1600, delay });
+    const sfxNope = () => sfxTone({ freq: 300, freq1: 150, dur: 0.3, peak: 0.08, type: 'square' });
+    const sfxPoof = () => sfxBurst({ peak: 0.2, dur: 0.6, type: 'bandpass', f0: 2000, f1: 300, attack: 0.05 });
+    const sfxDing = () => sfxTone({ freq: 1318, dur: 0.6, peak: 0.07, attack: 0.005 });
+    const sfxMcbClack = () => {
+      sfxBurst({ peak: 0.4, dur: 0.07, type: 'bandpass', f0: 1200, attack: 0.002 });
+      sfxTone({ freq: 140, freq1: 60, dur: 0.15, peak: 0.2 });
+    };
+    const sfxChime = () => [523.3, 659.3, 784, 1046.5].forEach((hz, i) => sfxTone({ freq: hz, dur: 0.7, peak: 0.07, delay: i * 0.12, attack: 0.02 }));
+
+    const SFX_EVENTS = [
+      [4.6, () => sfxPlugIn()],
+      [6.0, () => sfxPlugIn()],
+      [7.4, () => sfxPlugIn()],
+      [8.0, () => sfxPlugIn()],
+      [8.6, () => sfxPlugIn()],
+      [9.2, () => sfxPlugIn()],
+      [13.6, sfxZap],
+      [15.8, sfxStopHit],
+      [19.8, () => sfxScan(true)],
+      [27.9, () => sfxPop(0, 660)], [28.5, () => sfxPop(0, 740)], [29.1, () => sfxPop(0, 830)], [29.7, () => sfxPop(0, 880)], [30.3, () => sfxPop(0, 990)],
+      [30.9, sfxWarn],
+      [35.6, () => sfxTone({ freq: 200, freq1: 800, dur: 1.6, peak: 0.06, type: 'triangle', attack: 0.3 })],
+      [39.7, () => sfxWhoosh(true, 0.2, 0.5)],
+      [42.4, sfxZap],
+      [47.7, () => sfxWhoosh(false, 0.2, 0.5)],
+      [52.05, () => sfxUnplug()], [52.6, () => sfxPlugIn()],
+      [53.05, () => sfxUnplug()], [53.6, () => sfxPlugIn()],
+      [54.05, () => sfxUnplug()], [54.6, () => sfxPlugIn()],
+      [55.05, () => sfxUnplug()], [55.6, () => sfxPlugIn()],
+      [58.9, sfxNope],
+      [60.0, () => { sfxUnplug(); sfxPoof(); }],
+      [62.5, sfxDing],
+      [71.0, sfxMcbClack],
+      [74.5, () => { sfxMcbClack(); sfxChime(); }],
+    ];
+    function fireSfxEvents(prev, now) {
+      if (!sfx.ready || audioMuted || !(now > prev) || now - prev > 0.3) return;
+      for (const [t, fn] of SFX_EVENTS) if (t > prev && t <= now) fn();
+      // Kretek percikan listrik acak
+      const s = sfxState;
+      const crackle = (s.sparkLv || 0) * 1.2 + (s.heat || 0) * 0.15;
+      if (crackle > 0 && Math.random() < crackle * (now - prev) * 12) {
+        sfxBurst({ peak: 0.05 + Math.random() * 0.15, dur: 0.02 + Math.random() * 0.04, type: 'highpass', f0: 1800 + Math.random() * 3000 });
+      }
+    }
+    function updateSfx(time, playing) {
+      if (!sfx.ready) return;
+      const on = playing && !audioMuted;
+      setP(sfx.master.gain, on ? sfxVolume : 0, on ? 0.08 : 0.02);
+      const s = sfxState;
+      setP(sfx.room.gain, 0.04);
+      setP(sfx.fan.gain, s.inLab ? 0 : 0.03 * (s.power ?? 1) * (1 - 0.6 * (s.xr || 0)));
+      const buzz = (s.heat || 0) * 0.06 + (s.xr || 0) * 0.05 + (s.inLab ? 0.06 : 0);
+      setP(sfx.buzz.gain, buzz);
+      setP(sfx.buzzF.frequency, 250 + buzz * 3000);
+      setP(sfx.boil.gain, s.kettleOn && !s.inLab ? 0.1 * (1 - 0.7 * (s.xr || 0)) : 0);
+    }
+
+    // =========================================================================
+    // 11. PLAYBACK & REKAM
+    // =========================================================================
+    function getActName(t) {
+      if (t < 10.4) return '01 / Colokan Kurang';
+      if (t < 19.8) return '02 / Panas & Percikan';
+      if (t < 39.8) return '03 / Mode X-Ray';
+      if (t < 47.8) return '04 / Makro Colokan';
+      if (t < 51.6) return '05 / MCB';
+      if (t < 74) return '06 / Cara Aman';
+      return '07 / Penutup';
+    }
+    let activeRec = null;
+    let recProg = null;
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (isPlaying) {
+        if (voAvailable && !audioMuted && !voAudio.paused && !voAudio.ended && voAudio.readyState >= 2) currentTime = voAudio.currentTime;
+        else currentTime += dt;
+        if (currentTime > DURATION) {
+          if (activeRec) {
+            currentTime = DURATION;
+            stopRecording();
+          } else {
+            currentTime = 0;
+            sfxPrevTime = -1;
+            playVoiceoverFrom(0);
+          }
+        }
+      }
+      updateScene3D(currentTime);
+      if (isPlaying) fireSfxEvents(sfxPrevTime, currentTime);
+      sfxPrevTime = currentTime;
+      updateSfx(currentTime, isPlaying);
+      scrubber.value = currentTime.toFixed(2);
+      timeLabel.textContent = `${currentTime.toFixed(2)}s / ${DURATION.toFixed(1)}s`;
+      actLabel.textContent = getActName(currentTime);
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    const unlockAudioOnFirstGesture = () => {
+      if (isPlaying && !audioMuted) playVoiceoverFrom(currentTime);
+      window.removeEventListener('pointerdown', unlockAudioOnFirstGesture);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnFirstGesture);
+    audioBtn.onclick = () => {
+      audioMuted = !audioMuted;
+      if (audioMuted) {
+        voAudio.pause();
+        audioBtn.textContent = '🔇 Suara: Mati';
+      } else {
+        audioBtn.textContent = '🔊 Suara: Aktif';
+        if (isPlaying) playVoiceoverFrom(currentTime);
+      }
+    };
+    playBtn.onclick = () => {
+      isPlaying = !isPlaying;
+      playBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      if (isPlaying) playVoiceoverFrom(currentTime);
+      else voAudio.pause();
+    };
+    restartBtn.onclick = () => {
+      currentTime = 0;
+      sfxPrevTime = -1;
+      isPlaying = true;
+      playBtn.textContent = 'Pause';
+      playVoiceoverFrom(0);
+    };
+    scrubber.oninput = () => {
+      currentTime = Number(scrubber.value);
+      voAudio.currentTime = currentTime;
+    };
+    document.querySelectorAll('.markers button').forEach((btn) => {
+      btn.onclick = () => {
+        currentTime = Number(btn.dataset.t);
+        isPlaying = true;
+        playBtn.textContent = 'Pause';
+        playVoiceoverFrom(currentTime);
+      };
+    });
+    const sfxVol = document.getElementById('sfxVol');
+    const sfxVolLabel = document.getElementById('sfxVolLabel');
+    sfxVol.oninput = () => {
+      sfxVolume = Number(sfxVol.value) / 100;
+      sfxVolLabel.textContent = `${sfxVol.value}%`;
+    };
+
+    const lockDuringRec = [playBtn, restartBtn, audioBtn, scrubber, ...document.querySelectorAll('.markers button')];
+    function stopRecording() {
+      if (activeRec && activeRec.state === 'recording') activeRec.stop();
+    }
+    recordBtn.onclick = () => {
+      recordBtn.disabled = true;
+      lockDuringRec.forEach((el) => { el.disabled = true; });
+      audioMuted = false;
+      audioBtn.textContent = '🔊 Suara: Aktif';
+      currentTime = 0;
+      sfxPrevTime = -1;
+      isPlaying = true;
+      playBtn.textContent = 'Pause';
+      statusBox.textContent = `Merekam video 3D + ${voAvailable ? 'voiceover + ' : ''}efek suara real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
+      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'kabel-ekstensi-bertumpuk-3d.webm', getTime: () => currentTime });
+      const videoStream = compCanvas.captureStream(30);
+      const dest = ensureAudioGraph();
+      const tracks = [...videoStream.getVideoTracks()];
+      if (dest && dest.stream.getAudioTracks().length > 0) tracks.push(...dest.stream.getAudioTracks());
+      const combinedStream = new MediaStream(tracks);
+      playVoiceoverFrom(0);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      const rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      rec.onstop = () => {
+        voAudio.pause();
+        isPlaying = false;
+        playBtn.textContent = 'Play';
+        recProg.finishing();
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'kabel-ekstensi-bertumpuk-3d.webm';
+        a.click();
+        activeRec = null;
+        recordBtn.disabled = false;
+        lockDuringRec.forEach((el) => { el.disabled = false; });
+        recProg.done();
+        statusBox.textContent = `Selesai! File kabel-ekstensi-bertumpuk-3d.webm (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
+      };
+      activeRec = rec;
+      rec.start(1000);
+      setTimeout(stopRecording, DURATION * 1000 + 3000);
+    };
+  </script>
+</body>
+</html>
