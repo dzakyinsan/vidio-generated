@@ -178,7 +178,7 @@
     import { GREASE_FIRE_SUBTITLES } from '/src/scenes/greaseFireSubtitles.js';
     import { drawRoundedRect } from '/src/engine/shapes.js';
     import { clamp, easeInOutCubic, easeOutCubic, lerp, progress } from '/src/engine/math.js';
-    import { startRecordProgress } from '/src/engine/recordProgress.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
 
     const W = 1080;
     const H = 1920;
@@ -1896,7 +1896,7 @@
       isPlaying = true;
       playBtn.textContent = 'Pause';
       statusBox.textContent = `Merekam video 3D + ${voAvailable ? 'voiceover + ' : ''}efek suara real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
-      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'kebakaran-wajan-3d.webm', getTime: () => currentTime });
+      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'kebakaran-wajan-3d.' + REC_EXT, getTime: () => currentTime });
 
       const videoStream = compCanvas.captureStream(30);
       const dest = ensureAudioGraph();
@@ -1905,11 +1905,7 @@
       const combinedStream = new MediaStream(tracks);
       playVoiceoverFrom(0);
 
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
+      const mime = recMime(true);
       const rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
@@ -1922,13 +1918,13 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'kebakaran-wajan-3d.webm';
+        a.download = 'kebakaran-wajan-3d.' + REC_EXT;
         a.click();
         activeRec = null;
         recordBtn.disabled = false;
         lockDuringRec.forEach((el) => { el.disabled = false; });
         recProg.done();
-        statusBox.textContent = `Selesai! File kebakaran-wajan-3d.webm (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
+        statusBox.textContent = `Selesai! File kebakaran-wajan-3d.${REC_EXT} (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
       };
       activeRec = rec;
       rec.start(1000);

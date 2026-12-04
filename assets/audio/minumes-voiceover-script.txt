@@ -1,0 +1,18 @@
+SCRIPT VOICEOVER - MITOS: HABIS OLAHRAGA MINUM ES BIKIN JANTUNG BERHENTI (durasi suara terpasang: 63,2 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/aires-voiceover.mp3
+
+--- SIAP PASTE ---
+Habis lari, Beni mau meneguk air es. Jangan, nanti jantungmu berhenti! <break time="0.4s" />
+Banyak orang percaya, air dingin membuat jantung kaget lalu berhenti mendadak. <break time="0.4s" />
+Benarkah begitu? <break time="0.4s" />
+Untuk orang sehat, itu mitos! <break time="0.4s" />
+Air es tidak masuk ke jantung. Ia turun lewat kerongkongan menuju lambung. <break time="0.4s" />
+Di sana, tubuh segera menghangatkannya. <break time="0.4s" />
+Minuman sejuk justru membantu mendinginkan tubuh, dan membuat kita mau minum lebih banyak. <break time="0.4s" />
+Tapi ada catatan. Kerongkongan letaknya tepat di belakang serambi kiri jantung. <break time="0.4s" />
+Pada sebagian kecil orang, minuman sangat dingin bisa memicu irama jantung tidak teratur. <break time="0.4s" />
+Kalau jantungmu berdebar tidak karuan setelah minum es, periksakan ke dokter. <break time="0.4s" />
+Cara minum yang aman: tenangkan napas, lalu teguk sedikit demi sedikit. <break time="0.4s" />
+Pilih air putih, dingin atau tidak, sesuai kenyamananmu. <break time="0.4s" />
+Nyeri dada, pingsan, atau sesak berat saat olahraga? Berhenti dan cari pertolongan! <break time="0.4s" />
+Jadi, jangan cuma takut es. Cukup minum dan kenali tubuhmu!

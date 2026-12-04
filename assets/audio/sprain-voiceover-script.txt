@@ -1,0 +1,21 @@
+SCRIPT VOICEOVER - KESELEO: JANGAN LANGSUNG DIURUT! (durasi suara terpasang: 59,6 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/sprain-voiceover.mp3
+
+--- SIAP PASTE ---
+Niatnya biar sembuh, kakinya malah makin bengkak! <break time="0.4s" />
+Sore itu, Raka sedang asyik main sepak bola. <break time="0.4s" />
+Saat melompat, kakinya mendarat miring. Krek! <break time="0.4s" />
+Pergelangan kakinya langsung nyeri dan mulai membengkak. <break time="0.4s" />
+Temannya bilang, "Sini, diurut saja biar cepat sembuh!" <break time="0.4s" />
+Eits, tunggu dulu! <break time="0.4s" />
+Saat keseleo, ligamen penahan sendi teregang atau robek. <break time="0.4s" />
+Pembuluh darah kecil ikut pecah, muncul bengkak dan memar. <break time="0.4s" />
+Kalau diurut atau dipanaskan, perdarahan dan bengkak bisa makin parah. <break time="0.4s" />
+Robekan ligamennya pun bisa semakin lebar. <break time="0.4s" />
+Lakukan ini. Pertama, istirahatkan kaki, jangan dipaksa jalan. <break time="0.4s" />
+Kedua, kompres es yang dibungkus kain, lima belas sampai dua puluh menit. <break time="0.4s" />
+Ketiga, balut dengan perban elastis, jangan terlalu kencang. <break time="0.4s" />
+Keempat, tinggikan kaki di atas posisi jantung. <break time="0.4s" />
+Segera ke dokter kalau tidak bisa menapak, bentuknya berubah, atau mati rasa. <break time="0.4s" />
+Ingat, keseleo itu diistirahatkan, bukan diurut! <break time="0.4s" />
+Follow untuk tips kesehatan lainnya!

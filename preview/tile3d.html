@@ -165,7 +165,7 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { startRecordProgress } from '/src/engine/recordProgress.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
     import { drawSubtitles } from '/src/engine/subtitle.js';
     import { TILE_POPPING_SUBTITLES } from '/src/scenes/tilePoppingSubtitles.js';
     import { drawRoundedRect } from '/src/engine/shapes.js';
@@ -957,10 +957,10 @@
       currentTime = 0;
       isPlaying = true;
       statusBox.textContent = `Merekam video 3D real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
-      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'bedah-3d-lantai-popping.webm' });
+      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'bedah-3d-lantai-popping.' + REC_EXT });
 
       const stream = compCanvas.captureStream(30);
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const mime = recMime(false);
       const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
@@ -970,10 +970,10 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'bedah-3d-lantai-popping.webm';
+        a.download = 'bedah-3d-lantai-popping.' + REC_EXT;
         a.click();
         recordBtn.disabled = false;
-        statusBox.textContent = 'Selesai! File bedah-3d-lantai-popping.webm terunduh.';
+        statusBox.textContent = `Selesai! File bedah-3d-lantai-popping.${REC_EXT} terunduh.`;
         prog.done();
       };
       rec.start();

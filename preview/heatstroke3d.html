@@ -132,7 +132,7 @@
     </div>
 
     <div>
-      <input id="scrubber" type="range" min="0" max="80" step="0.01" value="0" />
+      <input id="scrubber" type="range" min="0" max="106.45" step="0.01" value="0" />
       <div class="time-row">
         <span id="timeLabel">0.00s / 80.0s</span>
         <span id="actLabel">00 / Hook</span>
@@ -159,6 +159,8 @@
     <div>
       <p class="meta" style="margin-bottom: 6px;">Konten 3D (Three.js):</p>
       <select class="scene3d-select" onchange="if (this.value) window.location.href = this.value;">
+        <option value="/preview/gambut3d.html">🔥 3D Api Gambut</option>
+        <option value="/preview/minumes3d.html">🧊 3D Mitos Minum Es</option><option value="/preview/keringat3d.html">💧 3D Mitos Keringat</option><option value="/preview/sprain3d.html">🦶 3D Keseleo</option>
         <option value="/preview/heatstroke3d.html" selected>🥵 3D Heat Stroke Saat Olahraga</option>
         <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi Bertumpuk</option>
         <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
@@ -178,11 +180,26 @@
     import { HEAT_STROKE_SUBTITLES } from '/src/scenes/heatStrokeSubtitles.js';
     import { drawRoundedRect } from '/src/engine/shapes.js';
     import { clamp, easeInOutCubic, easeOutCubic, lerp, progress } from '/src/engine/math.js';
-    import { startRecordProgress } from '/src/engine/recordProgress.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
 
     const W = 1080;
     const H = 1920;
-    const DURATION = 80;
+    const SCENE_DURATION = 80;     // panjang adegan (detik adegan)
+    const DURATION = 106.45;       // panjang timeline = durasi voiceover mp3 (detik audio)
+    // Peta waktu audio -> waktu adegan: tiap kalimat adegan diselaraskan dengan saat ia diucapkan di mp3.
+    const WARP = [[0, 0], [0.06, 0.1], [6.24, 4.6], [6.82, 4.8], [11.78, 8.2], [12.28, 8.4], [16.28, 11.8], [16.78, 12], [20.96, 15.4], [21.4, 15.6], [25.9, 18.8], [26.36, 19], [31.06, 22.6], [31.48, 22.8], [35.84, 26.2], [36.2, 26.4], [39.2, 29.4], [39.68, 29.6], [42.2, 33.2], [42.8, 33.4], [49.14, 37.4], [49.52, 37.6], [55.14, 41.6], [55.44, 41.8], [60.82, 45.6], [61.18, 45.8], [66.64, 49.8], [66.92, 50], [70.88, 53.2], [71.04, 53.4], [76.2, 56.6], [76.44, 56.8], [79.52, 60.2], [79.86, 60.4], [86.2, 64.4], [86.5, 64.6], [92.56, 68], [92.82, 68.2], [98.7, 72.4], [99, 72.6], [103.84, 76.6], [104.22, 76.8], [106.26, 79.8], [106.45, 80]];
+    const warpMap = (v, from, to) => {
+      for (let i = 0; i < WARP.length - 1; i++) {
+        const a = WARP[i], b = WARP[i + 1];
+        if (v <= b[from] || i === WARP.length - 2) {
+          const k = b[from] === a[from] ? 0 : (v - a[from]) / (b[from] - a[from]);
+          return a[to] + Math.min(1, Math.max(0, k)) * (b[to] - a[to]);
+        }
+      }
+      return v;
+    };
+    const toScene = (a) => warpMap(a, 0, 1);
+    const toAudio = (t) => warpMap(t, 1, 0);
     const LAB_X = 120; // "di dalam tubuh" diletakkan jauh dari lapangan
     const L = LAB_X;
 
@@ -523,20 +540,34 @@
         hb.rotation.x = Math.PI / 2 - 0.12;
         hb.position.y = 0.14;
         head.add(hb);
-      } else {
+      } else if (!opt.cap) {
         const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), hairMat);
         tuft.position.set(-0.06, 0.26, 0.17);
         head.add(tuft);
       }
       if (opt.cap) {
-        const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.34, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(opt.cap, 0.6));
+        const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.348, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.35), mat(opt.cap, 0.6));
         capTop.position.y = 0.04;
+        capTop.rotation.x = -0.12;
+        hairCap.rotation.x = -0.5; // garis rambut di atas alis, tidak menutupi mata
+        mouthO.visible = false;    // cukup senyum, tanpa mulut gelap menganga
+        brows.forEach((b) => { b.material = hairMat; b.scale.set(0.65, 0.9, 0.65); b.position.y = 0.14; });
+        smile.material = mat(0xb4534b, 0.5);
+        smile.scale.set(1.25, 0.9, 1);
+        for (const ex of [-0.11, 0.11]) { // kilau mata agar tampak ramah
+          const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          glint.position.set(ex + 0.015, 0.05, 0.35);
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf29a8e, roughness: 0.8, transparent: true, opacity: 0.7 }));
+          cheek.scale.set(1, 0.65, 0.3);
+          cheek.position.set(ex * 1.55, -0.07, 0.262);
+          head.add(glint, cheek);
+        }
         const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 20, 1, false, -Math.PI / 2, Math.PI), mat(opt.cap, 0.6));
-        brim.position.set(0, 0.06, 0.3);
+        brim.position.set(0, 0.215, 0.29);
         head.add(capTop, brim);
       }
       g.add(head);
-      return { group: g, legs, arms, head, brows, eyes, smile, mouthO, skin, jacket, sleeves };
+      return { group: g, legs, arms, head, brows, eyes, smile, mouthO, skin, jacket, sleeves, shirt, pants };
     }
 
     const obing = makePerson({ shirt: 0x14b8a6, pants: 0x111827, shoe: 0xf97316, jacket: 0x1e3a8a, headband: 0xef4444, bareLegs: true, bareArms: true });
@@ -555,8 +586,52 @@
 
     const helperPhone = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.012), mat(0x111827, 0.3));
     park.add(helperPhone);
-    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.26, 18, 1, true), mat(0x2563eb, 0.5, 0, { side: THREE.DoubleSide }));
-    park.add(bucket);
+    // Ember penyiram: pivot dipegang teman → badan ember + air di dalam; bibir ember = titik keluar air
+    const bucketPivot = new THREE.Group();
+    helper.group.add(bucketPivot);
+    const bucketMesh = new THREE.Mesh(
+      new THREE.LatheGeometry([
+        new THREE.Vector2(0.0001, 0), new THREE.Vector2(0.12, 0), new THREE.Vector2(0.17, 0.26),
+        new THREE.Vector2(0.155, 0.26), new THREE.Vector2(0.108, 0.016), new THREE.Vector2(0.0001, 0.016),
+      ], 28),
+      mat(0x2563eb, 0.45, 0.1, { side: THREE.DoubleSide }),
+    );
+    bucketMesh.position.y = -0.13;
+    const bucketRim = new THREE.Mesh(new THREE.TorusGeometry(0.1625, 0.012, 8, 28), mat(0x1d4ed8, 0.4));
+    bucketRim.rotation.x = Math.PI / 2;
+    bucketRim.position.y = 0.13;
+    const bucketHandle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 6, 20, Math.PI), mat(0x94a3b8, 0.3, 0.8));
+    bucketHandle.position.y = 0.13;
+    const bucketWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, 0.02, 28),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, emissive: 0x0369a1, emissiveIntensity: 0.35 }),
+    );
+    const bucketLip = new THREE.Object3D();
+    bucketLip.position.set(0, 0.13, 0.175);
+    bucketPivot.add(bucketMesh, bucketRim, bucketHandle, bucketWater, bucketLip);
+    bucketPivot.visible = false;
+    // Aliran air: 10 segmen tabung transparan (inti aliran) + 64 butir air memanjang yang mengalir sepanjang lintasan
+    const streamMat = new THREE.MeshBasicMaterial({ color: 0xa5d8ff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false });
+    const streamCores = Array.from({ length: 10 }, () => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), streamMat);
+      m.visible = false;
+      park.add(m);
+      return m;
+    });
+    const DROP_N = 64;
+    const dropSeed = Array.from({ length: DROP_N }, () => [rnd(), rnd(), rnd()]);
+    const streamDrops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe6f6ff, transparent: true, opacity: 0.9, toneMapped: false }), DROP_N);
+    streamDrops.frustumCulled = false;
+    streamDrops.visible = false;
+    park.add(streamDrops);
+    // Genangan air di tanah di bawah Obing
+    const puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0x5fb4ea, transparent: true, opacity: 0.4, depthWrite: false }));
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.position.set(SHADE.x, 0.025, SHADE.z - 1.0);
+    puddle.visible = false;
+    park.add(puddle);
+    const _pl = new THREE.Vector3(), _pi = new THREE.Vector3(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pd = new THREE.Vector3(), _pm = new THREE.Vector3(), _ps = new THREE.Vector3(), _pUp = new THREE.Vector3(0, 1, 0);
+    const _pM = new THREE.Matrix4(), _pId = new THREE.Quaternion(), _pWet = new THREE.Color(0x0a7d73);
     const handBottle = makeBottle();
     park.add(handBottle);
     const obingBottle = makeBottle();
@@ -651,36 +726,216 @@
       m.rotation.set(...r);
       body.add(m);
     }
+    // ===== ORGAN DALAM — mengikuti gambar referensi =====
+    // Otak: cerebrum berlipat (krem = frontal, merah = parietal/oksipital, oranye = temporal), serebelum belang, batang otak biru
+    // Dada & perut: trakea putih, paru merah muda bertekstur lobulus, jantung merah + pembuluh biru/merah,
+    //               hati cokelat tua, kantong empedu hijau, lambung, pankreas kuning, usus halus berkelok + usus besar
     const organMats = {
-      brain: mat(0xf9a8d4, 0.5, 0, { emissive: 0x000000 }),
-      heart: mat(0xdc2626, 0.4, 0, { emissive: 0x000000 }),
-      liver: mat(0x92400e, 0.5, 0, { emissive: 0x000000 }),
-      kidney: mat(0xb45309, 0.5, 0, { emissive: 0x000000 }),
+      brain: mat(0xffffff, 0.42, 0, { vertexColors: true, emissive: 0x000000 }),
+      heart: mat(0xc4262e, 0.34, 0, { emissive: 0x000000 }),
+      liver: mat(0xb8353f, 0.4, 0, { emissive: 0x000000 }),
+      kidney: mat(0xd4552b, 0.38, 0, { emissive: 0x000000 }),
       muscle: mat(0xf97316, 0.5, 0, { emissive: 0xf97316, emissiveIntensity: 0 }),
     };
-    const brain = new THREE.Mesh(new THREE.SphereGeometry(0.2, 22, 16), organMats.brain);
-    brain.scale.set(1, 0.78, 1.15);
-    brain.position.set(0, 1.74, 0);
+    const lungTex = makeCanvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#e9a7a3';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(150, 62, 70, 0.45)';
+      g.lineWidth = 3;
+      const R = 17;
+      for (let row = -1; row < h / (R * 1.5) + 1; row++) {
+        for (let col = -1; col < w / (R * 1.74) + 1; col++) {
+          const cx = col * R * 1.74 + (row % 2 ? R * 0.87 : 0) + Math.sin(row * 7 + col * 3) * 3;
+          const cy = row * R * 1.5 + Math.cos(col * 5 + row * 2) * 3;
+          g.fillStyle = `rgba(${230 + ((row * 7 + col * 13 + 40) % 18)}, ${150 + ((row * 5 + col * 11 + 40) % 22)}, ${150 + ((row * 3 + col * 7 + 40) % 20)}, 0.6)`;
+          g.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k + Math.PI / 6;
+            g.lineTo(cx + Math.cos(a) * R * 0.95, cy + Math.sin(a) * R * 0.95);
+          }
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+      }
+    });
+    organMats.lung = mat(0xffffff, 0.55, 0, { map: lungTex });
+    organMats.vesselRed = mat(0xc0262d, 0.4);
+    organMats.vesselBlue = mat(0x3b6fc4, 0.4);
+    organMats.coronary = mat(0xf2b134, 0.5);
+    organMats.stomach = mat(0xf0a9a0, 0.45);
+    organMats.gut = mat(0xe39a92, 0.5);
+    organMats.colon = mat(0xd9857f, 0.5);
+    organMats.gall = mat(0x4ade80, 0.4);
+    organMats.pancreas = mat(0xe8c14c, 0.5);
+    organMats.trachea = mat(0xf1ece2, 0.5);
+    organMats.stem = mat(0xe8809a, 0.4);
+    const tubeMesh = (pts, r, material, seg = 40) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p))), seg, r, 8, false), material);
+
+    // --- Otak (merah muda, gyri berkelok seperti referensi) ---
+    const shapeGeo = (geo, fn) => {
+      const p = geo.attributes.position;
+      const t = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { t.fromBufferAttribute(p, i); fn(t); p.setXYZ(i, t.x, t.y, t.z); }
+      geo.computeVertexNormals();
+      return geo;
+    };
+    function foldedBrainGeometry(rx, ry, rz, colorFn, fold) {
+      const geo = new THREE.SphereGeometry(1, 110, 80);
+      const pos = geo.attributes.position;
+      const col = new Float32Array(pos.count * 3);
+      const c = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        // alur meliuk: garis nol dari gelombang yang dipelintir menjadi lekukan (sulci)
+        const a = Math.sin(x * 14 + Math.sin(y * 8 + z * 6) * 1.9 + z * 4);
+        const b = Math.sin(y * 15 + Math.sin(z * 9 - x * 5) * 1.7 + x * 3);
+        const v = Math.abs(a * 0.6 + b * 0.5 + 0.3 * Math.sin(z * 18 + x * 7));
+        const g = 1 - Math.min(1, v / 0.35);
+        let d = 1 - fold * g * g;
+        if (fold > 0.05) d -= 0.09 * Math.exp(-(x * x) / 0.003) * clamp((y + 0.1) * 2, 0, 1);
+        pos.setXYZ(i, x * rx * d, y * ry * d * (y < -0.1 ? 0.8 : 1), z * rz * d);
+        colorFn(c, x, y, z, g);
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      return geo;
+    }
+    const C_PINK = new THREE.Color(0xf590a6);
+    const C_GROOVE = new THREE.Color(0xc8506c);
+    const cerebrum = new THREE.Mesh(
+      foldedBrainGeometry(0.2, 0.165, 0.235, (c, x, y, z, g) => c.copy(C_PINK).lerp(C_GROOVE, g * 0.85), 0.06),
+      organMats.brain,
+    );
+    cerebrum.rotation.y = 0.5;
+    cerebrum.position.set(0, 1.71, 0);
+    const cerebellum = new THREE.Mesh(
+      foldedBrainGeometry(0.1, 0.062, 0.078, (c, x, y) => c.setHex(Math.sin(y * 60) > 0 ? 0xd9708a : 0xeb92a8), 0.03),
+      organMats.brain,
+    );
+    cerebellum.position.set(0.075, 1.5, 0.03);
+    const brainStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.17, 12), organMats.stem);
+    brainStem.position.set(-0.035, 1.47, 0.02);
+    brainStem.rotation.set(0.18, 0, -0.12);
     const hypoMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, toneMapped: false });
-    const hypothalamus = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), hypoMat);
-    hypothalamus.position.set(0, 1.6, 0.05);
-    const heart = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), organMats.heart);
-    heart.position.set(0.06, 1.13, 0.1);
-    const liver = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), organMats.liver);
-    liver.scale.set(1.4, 0.6, 0.8);
-    liver.position.set(-0.08, 0.94, 0.08);
-    const kidneys = [-0.1, 0.1].map((kx) => {
-      const k = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), organMats.kidney);
-      k.scale.set(0.8, 1.3, 0.7);
-      k.position.set(kx, 0.86, -0.1);
-      return k;
+    const hypothalamus = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 10), hypoMat);
+    hypothalamus.position.set(0.02, 1.55, 0.085);
+
+    // --- Dada: trakea, paru, jantung + pembuluh ---
+    const trachea = new THREE.Group();
+    const tCore = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.21, 12), new THREE.MeshStandardMaterial({ color: 0xc79a74, roughness: 0.5 }));
+    trachea.add(tCore);
+    for (let i = 0; i < 13; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0045, 6, 14), organMats.trachea);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.095 - i * 0.0155;
+      trachea.add(ring);
+    }
+    trachea.add(
+      tubeMesh([[0, -0.1, 0], [-0.03, -0.125, 0], [-0.075, -0.15, -0.01]], 0.011, organMats.trachea, 12),
+      tubeMesh([[0, -0.1, 0], [0.03, -0.125, 0], [0.075, -0.15, -0.01]], 0.011, organMats.trachea, 12),
+    );
+    trachea.position.set(0, 1.36, 0.02);
+    const lungs = new THREE.Group();
+    const lungGeo = (med, notch) => shapeGeo(new THREE.SphereGeometry(1, 48, 36), (t) => {
+      const k = 1 - 0.4 * progress(t.y, 0.1, 1);
+      t.x *= k; t.z *= k;
+      if (t.y < -0.5) t.y = -0.5 - (-0.5 - t.y) * 0.45;
+      if (t.x * med > 0) t.x *= 0.62;
+      if (notch) t.x -= med * 0.5 * Math.exp(-((t.y + 0.15) ** 2) / 0.1) * Math.max(0, t.x * med + 0.3);
+    });
+    const lungR = new THREE.Mesh(lungGeo(1, false), organMats.lung);
+    lungR.scale.set(0.108, 0.17, 0.1);
+    lungR.position.set(-0.118, 1.2, -0.01);
+    const lungL = new THREE.Mesh(lungGeo(-1, true), organMats.lung);
+    lungL.scale.set(0.095, 0.165, 0.095);
+    lungL.position.set(0.135, 1.2, -0.01);
+    lungs.add(lungR, lungL);
+    const heart = new THREE.Group();
+    const heartBody = new THREE.Mesh(shapeGeo(new THREE.SphereGeometry(1, 48, 36), (t) => {
+      const f = 0.3 + 0.7 * progress(t.y, -1, 0.5);
+      t.x *= f; t.z *= f;
+      if (t.x > 0 && t.y > 0.2) t.y -= 0.15 * t.x;
+      t.x += 0.18 * (1 - f);
+    }), organMats.heart);
+    heartBody.scale.set(0.074, 0.092, 0.064);
+    heartBody.rotation.z = -0.25;
+    heartBody.position.set(0.012, -0.005, 0);
+    heart.add(
+      heartBody,
+      tubeMesh([[-0.005, 0.045, -0.005], [-0.01, 0.13, -0.01], [-0.045, 0.185, -0.025], [-0.08, 0.16, -0.04], [-0.09, 0.08, -0.05]], 0.015, organMats.heart),
+      tubeMesh([[0.03, 0.06, 0.01], [0.04, 0.14, 0.0], [0.07, 0.2, -0.01]], 0.011, organMats.heart),
+      tubeMesh([[-0.075, 0.255, -0.03], [-0.07, 0.16, -0.01], [-0.06, 0.06, 0]], 0.011, organMats.vesselRed),
+      tubeMesh([[-0.05, 0.185, -0.03], [-0.12, 0.16, -0.06]], 0.009, organMats.heart),
+      tubeMesh([[0.012, 0.075, 0.05], [0.03, 0.02, 0.058], [0.036, -0.04, 0.05], [0.03, -0.085, 0.03]], 0.0032, organMats.coronary, 16),
+      tubeMesh([[-0.012, 0.06, 0.05], [-0.022, 0.0, 0.056], [-0.014, -0.05, 0.048], [-0.01, -0.09, 0.03]], 0.0032, organMats.coronary, 16),
+    );
+    heart.position.set(0.04, 1.14, 0.1);
+
+    // --- Perut: hati, kantong empedu, lambung, pankreas, usus ---
+    const liver = new THREE.Group();
+    const lobeA = new THREE.Mesh(shapeGeo(new THREE.SphereGeometry(1, 56, 36), (t) => {
+      const tip = progress(t.x, 0.1, 1);
+      t.y *= 1 - 0.6 * tip;
+      t.z *= 1 - 0.35 * tip;
+      if (t.y < 0) t.y *= 0.55;
+      t.y -= 0.18 * Math.exp(-((t.x - 0.25) ** 2) / 0.012) * (t.y > 0 ? 1 : 0.4);
+      if (t.x < -0.5) t.x = -0.5 + (t.x + 0.5) * 0.85;
+    }), organMats.liver);
+    lobeA.scale.set(0.2, 0.07, 0.09);
+    lobeA.position.set(-0.03, 0.985, 0.08);
+    lobeA.rotation.z = 0.1;
+    const lobeB = new THREE.Group();
+    lobeB.add(
+      tubeMesh([[0.0, 0.03, 0], [0.0, 0.06, 0], [0.008, 0.1, 0]], 0.006, organMats.vesselRed, 12),
+      tubeMesh([[-0.03, 0.025, 0], [-0.035, 0.06, 0], [-0.05, 0.085, 0]], 0.006, organMats.stem, 12),
+      tubeMesh([[0.02, 0.025, 0], [0.04, 0.06, 0], [0.058, 0.075, 0]], 0.005, organMats.vesselBlue, 12),
+    );
+    lobeB.position.set(-0.03, 0.985, 0.08);
+    liver.add(lobeA, lobeB);
+    const gallbladder = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), organMats.gall);
+    gallbladder.scale.set(0.016, 0.024, 0.016);
+    gallbladder.position.set(-0.04, 0.945, 0.108);
+    const stomach = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), organMats.stomach);
+    stomach.scale.set(0.085, 0.058, 0.058);
+    stomach.position.set(0.065, 0.955, 0.1);
+    stomach.rotation.z = -0.45;
+    const pancreas = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), organMats.pancreas);
+    pancreas.scale.set(0.07, 0.014, 0.02);
+    pancreas.position.set(0.01, 0.915, 0.058);
+    const siPts = [];
+    for (let i = 0; i <= 240; i++) {
+      const u = i / 240;
+      siPts.push([0.095 * Math.sin(u * Math.PI * 2 * 4.5), 0.865 - u * 0.19 + 0.012 * Math.sin(u * Math.PI * 2 * 17), 0.085 + 0.016 * Math.cos(u * Math.PI * 2 * 11)]);
+    }
+    const smallIntestine = tubeMesh(siPts, 0.019, organMats.gut, 480);
+    const colon = tubeMesh([
+      [-0.165, 0.68, 0.085], [-0.172, 0.74, 0.085], [-0.17, 0.81, 0.085], [-0.16, 0.875, 0.085], [-0.12, 0.9, 0.09], [-0.05, 0.905, 0.095],
+      [0.05, 0.905, 0.095], [0.12, 0.9, 0.09], [0.16, 0.875, 0.085], [0.17, 0.81, 0.085], [0.168, 0.74, 0.085], [0.15, 0.69, 0.09],
+      [0.09, 0.665, 0.095], [0.03, 0.655, 0.09], [0.0, 0.64, 0.08],
+    ], 0.022, organMats.colon, 120);
+    const kidneys = [-0.105, 0.105].map((kx) => {
+      const s = -Math.sign(kx);
+      const k = new THREE.Mesh(shapeGeo(new THREE.SphereGeometry(1, 36, 28), (t) => {
+        t.x -= s * 0.55 * Math.exp(-(t.y * t.y) / 0.12) * Math.max(0, t.x * s + 0.2);
+      }), organMats.kidney);
+      k.scale.set(0.042, 0.075, 0.034);
+      k.position.set(kx, 0.92, -0.11);
+      k.rotation.z = -s * 0.15;
+      const g = new THREE.Group();
+      g.add(k,
+        tubeMesh([[kx + s * 0.02, 0.925, -0.11], [kx + s * 0.05, 0.93, -0.11], [s * 0.02, 0.95, -0.12]], 0.0045, organMats.vesselBlue, 12),
+        tubeMesh([[kx + s * 0.02, 0.915, -0.11], [kx + s * 0.05, 0.91, -0.11], [s * 0.02, 0.9, -0.12]], 0.0035, organMats.vesselRed, 12),
+        tubeMesh([[kx + s * 0.02, 0.905, -0.105], [kx + s * 0.03, 0.85, -0.1], [s * 0.04, 0.75, -0.09]], 0.0028, organMats.gut, 12));
+      return g;
     });
     const muscles = [[0.14, 0.52, 0.03, 0.065, 0.2], [-0.14, 0.52, 0.03, 0.065, 0.2], [0.37, 1.08, 0.04, 0.045, 0.16], [-0.37, 1.08, 0.04, 0.045, 0.16]].map(([x, y, z, r, h]) => {
       const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 8, 12), organMats.muscle);
       m.position.set(x, y, z);
       return m;
     });
-    body.add(brain, hypothalamus, heart, liver, ...kidneys, ...muscles);
+    body.add(cerebrum, cerebellum, brainStem, hypothalamus, trachea, lungs, heart, liver, gallbladder, stomach, pancreas, smallIntestine, colon, ...kidneys, ...muscles);
     // Keringat di permukaan kulit (titik jangkar di permukaan tubuh kaca)
     const SKIN_ANCHORS = [];
     for (let i = 0; i < 22; i++) {
@@ -834,6 +1089,8 @@
         o.arms[0].pivot.rotation.set(lerp(-0.4, 0, sit), 0, 0.25 * (1 - sit));
         o.arms[1].pivot.rotation.set(lerp(-0.4, 0, sit), 0, -0.25 * (1 - sit));
         if (t > 65.6) o.arms[0].pivot.rotation.set(-1.9, 0, -0.25); // memegang botol ke mulut
+        // Menggigil saat disiram air dingin
+        g.rotation.z = Math.sin(t * 36) * 0.014 * windowFade(t, 61.2, 61.6, 63.4, 64.2);
         flush = 1 - progress(t, 61.0, 66.0);
         face = t > 66.4 ? 'smile' : 'O';
         eyesHalf = t < 64.8;
@@ -900,9 +1157,11 @@
         // Di sisi kiri Obing (membelakangi pohon), menghadap ke arah kamera agar tidak menutupi
         g.position.set(SHADE.x - 0.85, 0, SHADE.z - 0.9);
         g.rotation.y = Math.PI / 2;
-        if (t >= 60.2 && t < 63.8) {
-          p.arms[0].pivot.rotation.set(-1.4, 0, 0.1);
-          p.arms[1].pivot.rotation.set(-1.4, 0, -0.1);
+        // Mengangkat ember dengan dua tangan (lengan menyilang ke tengah memegang sisi ember)
+        const hold = windowFade(t, 59.6, 60.3, 63.5, 64.0);
+        if (hold > 0.001) {
+          p.arms[0].pivot.rotation.set(-1.5 * hold, 0, -0.5 * hold);
+          p.arms[1].pivot.rotation.set(-1.5 * hold, 0, 0.5 * hold);
         }
         if (t >= 65.0 && t < 66.0) p.arms[0].pivot.rotation.set(-1.2, 0, 0.2);
       }
@@ -1046,8 +1305,8 @@
       [35.6, 37.4, '💧 Keringat Menguap = Pendingin', 'Panas tubuh terbawa saat keringat menguap', '#0284c7', () => [L + 0.1 * BODY_S, 1.1 * BODY_S, 0.6]],
       [37.6, 39.6, '🌫️ Udara Panas & Lembap', 'Keringat sulit menguap, hanya menetes', '#64748b', () => [L + 0.1 * BODY_S, 1.0 * BODY_S, 0.6]],
       [39.6, 41.6, '🚱 Kurang Minum', 'Cairan tubuh turun, keringat makin sedikit', '#0ea5e9', () => [L - 0.1 * BODY_S, 1.0 * BODY_S, 0.6]],
-      [41.8, 45.6, '🔥 Panas Menumpuk di Dalam', 'Suhu inti tubuh bisa tembus > 40°C', '#dc2626', () => [L + 0.06 * BODY_S, 1.13 * BODY_S, 0.25]],
-      [45.8, 47.7, '🧠 Pengatur Suhu Kewalahan', 'Hipotalamus di otak gagal mendinginkan tubuh', '#7c3aed', () => [L, 1.6 * BODY_S, 0.12]],
+      [41.8, 45.6, '🔥 Panas Menumpuk di Dalam', 'Suhu inti tubuh bisa tembus > 40°C', '#dc2626', () => [L + 0.04 * BODY_S, 1.14 * BODY_S, 0.25]],
+      [45.8, 47.7, '🧠 Pengatur Suhu Kewalahan', 'Hipotalamus di otak gagal mendinginkan tubuh', '#7c3aed', () => [L + 0.02 * BODY_S, 1.55 * BODY_S, 0.2]],
       [56.8, 60.2, '🌳 Pindah ke Tempat Teduh', 'Lepas jaket & pakaian yang berlebih', '#16a34a', () => obingHeadWorld().toArray()],
       [60.4, 64.4, '❄️ Dinginkan Secepatnya', 'Siram / rendam air dingin + kompres es', '#0284c7', () => obing.group.localToWorld(v3(0, 1.0, 0.2)).toArray()],
     ];
@@ -1155,10 +1414,10 @@
     }
     function drawOrganTags(ctx, t) {
       const items = [
-        [46.2, '🧠 Otak', [L, 1.78 * BODY_S, 0.2]],
-        [46.8, '❤️ Jantung', [L + 0.06 * BODY_S, 1.13 * BODY_S, 0.25]],
-        [47.4, '🟤 Hati', [L - 0.08 * BODY_S, 0.94 * BODY_S, 0.25]],
-        [48.0, '🫘 Ginjal', [L + 0.1 * BODY_S, 0.84 * BODY_S, 0.2]],
+        [46.2, '🧠 Otak', [L, 1.74 * BODY_S, 0.2]],
+        [46.8, '❤️ Jantung', [L + 0.04 * BODY_S, 1.14 * BODY_S, 0.25]],
+        [47.4, '🟤 Hati', [L - 0.07 * BODY_S, 0.99 * BODY_S, 0.25]],
+        [48.0, '🫘 Ginjal', [L + 0.105 * BODY_S, 0.92 * BODY_S, 0.2]],
       ];
       const out = 1 - progress(t, 49.6, 50.0);
       if (t < 46 || out <= 0) return;
@@ -1318,10 +1577,6 @@
       helperPhone.visible = time >= 54.6 && time < 56.8;
       helperPhone.position.copy(_hp).add(v3(0, 0.05, 0));
       helperPhone.rotation.set(0, helper.group.rotation.y, 0.3);
-      bucket.visible = time >= 59.6 && time < 63.9;
-      helper.arms[1].hand.getWorldPosition(_w);
-      bucket.position.copy(_hp).lerp(_w, 0.5).add(v3(-0.05, 0.05, 0));
-      bucket.rotation.set(0, 0, lerp(0, 1.4, progress(time, 60.4, 60.9)));
       handBottle.visible = time >= 64.6 && time < 66.0;
       handBottle.position.copy(_hp).add(v3(0, -0.05, 0));
       obingBottle.visible = (time >= 65.6 && time < 68.2) || evening;
@@ -1365,18 +1620,76 @@
         p.m.color.setRGB(1, 0.45, 0.15);
         p.m.opacity = hot * 0.22 * Math.sin(Math.PI * u);
       });
-      // Siraman air dari ember (60.4 - 63.6)
-      const pour = windowFade(time, 60.5, 60.8, 63.2, 63.7);
-      splash.group.visible = pour > 0.01;
-      if (pour > 0.01) {
-        const tgt = obing.group.localToWorld(v3(0, 1.0, 0.25));
+      // ---------- SIRAMAN AIR: ember diangkat, dimiringkan, air mengalir deras ke dada Obing lalu memercik ----------
+      const bOn = time >= 59.6 && time < 63.95;
+      bucketPivot.visible = bOn;
+      const aRaise = windowFade(time, 59.6, 60.3, 63.5, 64.0);
+      const tilt = track(time, [[60.3, 0], [61.1, 0.7], [63.0, 1.5], [63.9, 0]]);
+      bucketPivot.position.set(0, lerp(0.95, 1.3, aRaise), 0.42);
+      bucketPivot.rotation.set(tilt, 0, 0);
+      bucketPivot.scale.setScalar(0.2 + 0.8 * progress(time, 59.6, 60.1, easeOutCubic));
+      bucketPivot.updateMatrixWorld(true);
+      // Permukaan air di dalam ember tetap datar saat ember miring, menyusut ketika dituang
+      const wLvl = 1 - progress(time, 61.1, 62.0);
+      bucketWater.visible = bOn && wLvl > 0.03 && tilt < 0.95;
+      bucketWater.rotation.x = -tilt;
+      bucketWater.position.set(0, 0.0165 - 0.03 * tilt, 0.05 * tilt);
+      bucketWater.scale.set(0.4 + 0.6 * wLvl, 1, 0.4 + 0.6 * wLvl);
+
+      const flowLv = bOn ? windowFade(time, 61.1, 61.4, 62.9, 63.3) : 0;
+      streamCores.forEach((m) => { m.visible = flowLv > 0.02; });
+      streamDrops.visible = flowLv > 0.02;
+      splash.group.visible = flowLv > 0.02;
+      if (flowLv > 0.02) {
+        bucketLip.getWorldPosition(_pl);
+        // Titik jatuh menyapu dari dada ke perut Obing (koordinat lokal tubuhnya), sedikit bergoyang
+        _pi.set(Math.sin(time * 9) * 0.035, 1.35 - 0.55 * progress(time, 61.3, 63.1), 0.28);
+        obing.group.localToWorld(_pi);
+        // Lintasan parabola: keluar mendatar dari bibir ember, lalu jatuh dipercepat gravitasi
+        const P = (u, out) => out.set(lerp(_pl.x, _pi.x, u), lerp(_pl.y, _pi.y, u * u), lerp(_pl.z, _pi.z, u));
+        const NSEG = streamCores.length;
+        for (let k = 0; k < NSEG; k++) {
+          P(k / NSEG, _pa);
+          P((k + 1) / NSEG, _pb);
+          _pd.subVectors(_pb, _pa);
+          const len = _pd.length();
+          _pm.addVectors(_pa, _pb).multiplyScalar(0.5);
+          const m = streamCores[k];
+          m.position.copy(_pm);
+          m.quaternion.setFromUnitVectors(_pUp, _pd.normalize());
+          const rad = 0.026 * flowLv * (1 - 0.3 * (k / NSEG));
+          m.scale.set(rad, len, rad);
+        }
+        for (let i = 0; i < DROP_N; i++) {
+          const sd = dropSeed[i];
+          const u = (((time * 1.9 + i * 0.61803) % 1) + 1) % 1;
+          P(u, _pa);
+          _pa.x += (sd[0] - 0.5) * 0.04 * (0.3 + u);
+          _pa.z += (sd[1] - 0.5) * 0.04 * (0.3 + u);
+          const s = (0.8 + 0.6 * sd[2]) * flowLv;
+          _ps.set(s, s * 1.8, s);
+          _pM.compose(_pa, _pId, _ps);
+          streamDrops.setMatrixAt(i, _pM);
+        }
+        streamDrops.instanceMatrix.needsUpdate = true;
+        // Percikan di titik jatuh
         splash.parts.forEach((p) => {
-          const u = (((time * 1.6 * p.k + p.ph) % 1) + 1) % 1;
-          p.s.position.set(lerp(bucket.position.x, tgt.x, u) + (p.r - 0.5) * 0.3, lerp(bucket.position.y, tgt.y, u) + Math.sin(Math.PI * u) * 0.15, lerp(bucket.position.z, tgt.z, u) + Math.cos(p.a) * 0.15);
-          p.s.scale.set(0.05, 0.08, 1);
-          p.m.opacity = pour * 0.9;
+          const u = (((time * 2.2 * p.k + p.ph) % 1) + 1) % 1;
+          const spd = 0.16 + 0.24 * p.r;
+          p.s.position.set(_pi.x + Math.cos(p.a) * spd * u, _pi.y + 0.03 + 0.22 * 4 * u * (1 - u) * (0.6 + 0.8 * p.r), _pi.z + Math.sin(p.a) * spd * u);
+          p.s.scale.set(0.04, 0.06, 1);
+          p.m.opacity = flowLv * 0.9 * Math.sin(Math.PI * u);
         });
       }
+      // Genangan di tanah + Obing basah (baju lebih gelap & mengilap)
+      puddle.visible = time >= 61.4 && time < 68.2;
+      const pdl = progress(time, 61.4, 64.5, easeOutCubic);
+      puddle.scale.set(0.15 + 0.5 * pdl, 0.2 + 0.7 * pdl, 1);
+      puddle.material.opacity = 0.4 * (1 - progress(time, 66.0, 68.2));
+      const wet = time >= 68.2 ? 0 : progress(time, 61.3, 63.0);
+      obing.shirt.color.setHex(0x14b8a6).lerp(_pWet, wet);
+      obing.shirt.roughness = 0.75 - 0.4 * wet;
+      obing.skin.clearcoat = 0.08 + 0.5 * wet;
 
       // ---------- DI DALAM TUBUH ----------
       if (inLab) {
@@ -1390,6 +1703,9 @@
         const flash = 0.5 + 0.5 * Math.sin(time * 8);
         for (const k of ['brain', 'heart', 'liver', 'kidney']) organMats[k].emissive.setRGB(dmg * flash * 0.8, 0, 0);
         heart.scale.setScalar(1 + 0.12 * Math.max(0, Math.sin(time * (time > 41.8 ? 16 : 9))));
+        // Paru mengembang-mengempis; napas makin cepat saat suhu naik
+        const breathWave = Math.sin(time * (6 + 6 * heatK));
+        lungs.scale.set(1 + 0.025 * breathWave, 1 + 0.04 * breathWave, 1 + 0.025 * breathWave);
         // Keringat: menguap (normal) → menetes (lembap) → berkurang (dehidrasi)
         const humid = progress(time, 37.6, 38.4);
         const dehyd = progress(time, 39.6, 41.0);
@@ -1451,6 +1767,7 @@
       }
 
       Object.assign(sfxState, {
+        flow: flowLv,
         inLab, evening,
         runSpeed: time < 4.7 ? runSpeed(st) : time >= EVE_START ? eveSpeed(time) : runSpeed(time),
         breath: story ? progress(st, 11.0, 20.0) : 0,
@@ -1623,6 +1940,8 @@
       sfx.drone = sfxGain();
       sfx.droneOsc = sfxOsc('sawtooth', 55);
       sfx.droneOsc.connect(sfxFilter('lowpass', 260, 1)).connect(sfx.drone).connect(sfx.bus);
+      // Gemericik air yang dituang (volume mengikuti debit aliran)
+      sfx.pour = loopLayer(sfx.white, [sfxFilter('bandpass', 2600, 0.6)], 0.9);
       sfx.ready = true;
     }
     function sfxBurst({ peak = 0.3, dur = 0.3, type = 'lowpass', f0 = 1000, f1 = null, brown = false, delay = 0, attack = 0.005 }) {
@@ -1705,7 +2024,8 @@
       [53.35, () => sfxWhoosh(false, 0.2, 0.5)],
       [54.8, () => { sfxDtmf(1, 0); sfxDtmf(1, 0.25); sfxDtmf(9, 0.5); }],
       [55.6, () => sfxSiren(0)],
-      [60.5, sfxSplash],
+      [60.25, () => sfxTone({ freq: 1500, dur: 0.18, peak: 0.04, attack: 0.002 })],
+      [61.1, sfxSplash],
       [61.4, () => { sfxIce(0); sfxIce(0.25); sfxIce(0.5); sfxIce(0.75); }],
       [66.0, () => { sfxGulp(0); sfxGulp(0.4); }],
       [68.15, () => sfxWhoosh(true, 0.18, 0.5)],
@@ -1754,6 +2074,7 @@
       setP(sfx.ring.gain, s.inLab ? 0 : 0.015 * (s.dizzy || 0));
       const heatK = s.inLab ? clamp((s.temp - 37) / 4.5, 0, 1) : 0;
       setP(sfx.drone.gain, s.inLab ? 0.05 + 0.1 * heatK : 0);
+      setP(sfx.pour.gain, 0.09 * (s.flow || 0), 0.05);
       setP(sfx.droneOsc.frequency, 55 + heatK * 40);
     }
 
@@ -1788,13 +2109,14 @@
           }
         }
       }
-      updateScene3D(currentTime);
-      if (isPlaying) fireSfxEvents(sfxPrevTime, currentTime);
-      sfxPrevTime = currentTime;
-      updateSfx(currentTime, isPlaying);
+      const sceneT = toScene(currentTime);
+      updateScene3D(sceneT);
+      if (isPlaying) fireSfxEvents(sfxPrevTime, sceneT);
+      sfxPrevTime = sceneT;
+      updateSfx(sceneT, isPlaying);
       scrubber.value = currentTime.toFixed(2);
       timeLabel.textContent = `${currentTime.toFixed(2)}s / ${DURATION.toFixed(1)}s`;
-      actLabel.textContent = getActName(currentTime);
+      actLabel.textContent = getActName(sceneT);
       requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
@@ -1832,8 +2154,9 @@
       voAudio.currentTime = currentTime;
     };
     document.querySelectorAll('.markers button').forEach((btn) => {
+      btn.textContent = btn.textContent.replace(/\([0-9.]+s\)/, '(' + toAudio(Number(btn.dataset.t)).toFixed(1) + 's)');
       btn.onclick = () => {
-        currentTime = Number(btn.dataset.t);
+        currentTime = toAudio(Number(btn.dataset.t));
         isPlaying = true;
         playBtn.textContent = 'Pause';
         playVoiceoverFrom(currentTime);
@@ -1860,18 +2183,14 @@
       isPlaying = true;
       playBtn.textContent = 'Pause';
       statusBox.textContent = `Merekam video 3D + ${voAvailable ? 'voiceover + ' : ''}efek suara real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
-      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'heat-stroke-obing-3d.webm', getTime: () => currentTime });
+      recProg = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'heat-stroke-obing-3d.' + REC_EXT, getTime: () => currentTime });
       const videoStream = compCanvas.captureStream(30);
       const dest = ensureAudioGraph();
       const tracks = [...videoStream.getVideoTracks()];
       if (dest && dest.stream.getAudioTracks().length > 0) tracks.push(...dest.stream.getAudioTracks());
       const combinedStream = new MediaStream(tracks);
       playVoiceoverFrom(0);
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
+      const mime = recMime(true);
       const rec = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 8000000 });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
@@ -1884,13 +2203,13 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'heat-stroke-obing-3d.webm';
+        a.download = 'heat-stroke-obing-3d.' + REC_EXT;
         a.click();
         activeRec = null;
         recordBtn.disabled = false;
         lockDuringRec.forEach((el) => { el.disabled = false; });
         recProg.done();
-        statusBox.textContent = `Selesai! File heat-stroke-obing-3d.webm (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
+        statusBox.textContent = `Selesai! File heat-stroke-obing-3d.${REC_EXT} (${(blob.size / 1048576).toFixed(1)} MB) terunduh.`;
       };
       activeRec = rec;
       rec.start(1000);

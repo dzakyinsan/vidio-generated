@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Mitos Minum Es & Jantung - 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; gap: 28px; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .stage canvas { height: 94vh; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; }
+    .panel { width: 320px; display: flex; flex-direction: column; gap: 12px; background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 18px; }
+    h1 { font-size: 18px; } .meta { font-size: 12px; color: #94a3b8; }
+    .controls { display: flex; gap: 8px; }
+    button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .controls button { flex: 1; } button.export { background: #16a34a; }
+    input[type=range] { width: 100%; accent-color: #ef4444; }
+    .status-box { font-size: 12px; background: #0b1120; border-radius: 8px; padding: 9px; color: #94a3b8; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+  <div class="stage"><canvas id="compositeCanvas" width="1080" height="1920"></canvas></div>
+  <div class="panel">
+    <h1>Mitos: Habis Olahraga Minum Es Bikin Jantung Berhenti?</h1>
+    <p class="meta">Pemeran: Beni dan Tono. Mitos, fakta, catatan medis, lalu cara minum yang aman.</p>
+    <div class="controls"><button id="playBtn">Pause</button><button id="restartBtn">Restart</button></div>
+    <input id="scrubber" type="range" min="0" max="63.8" step="0.01" value="0" />
+    <div class="meta" id="timeLabel"></div>
+    <button id="recordBtn" class="export">Rekam & Download Video 3D</button>
+    <div class="status-box" id="statusBox">Voiceover: assets/audio/aires-voiceover.mp3</div>
+    <select onchange="if (this.value) location.href = this.value;">
+      <option value="/preview/gambut3d.html">🔥 3D Api Gambut</option>
+      <option value="/preview/minumes3d.html" selected>🧊 3D Mitos Minum Es</option>
+      <option value="/preview/keringat3d.html">💧 3D Mitos Keringat</option>
+      <option value="/preview/sprain3d.html">🦶 3D Keseleo</option>
+      <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke</option>
+      <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi</option>
+      <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+      <option value="/preview/ev3d.html">🚗 3D Mobil Listrik</option>
+      <option value="/preview/tile3d.html">🏠 3D Lantai Popping</option>
+      <option value="/preview/road3d.html">🛣️ 3D Jalan Berlubang</option>
+    </select>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
+    import { MINUMES_SUBTITLES } from '/src/scenes/minumEsSubtitles.js';
+
+    const W = 1080, H = 1920, LAB = 40;
+    const DURATION = 63.8;   // panjang video mengikuti voiceover; adegan dirancang 0-65 detik
+    // Peta [waktu audio, waktu adegan] agar tiap kalimat adegan jatuh tepat saat diucapkan.
+    const WARP = [[0,0],[0.06,0.2],[4.98,5.4],[5.56,5.7],[9.94,10.4],[10.36,10.7],[11.18,12],[11.7,12.3],[14.08,14.8],[14.52,15.1],[19.06,20.4],[19.5,20.7],[21.8,23.4],[22.32,23.7],[27.24,29.4],[27.8,29.7],[33,34.8],[33.5,35.1],[38.62,40.8],[39.2,41.1],[43.12,45.8],[43.78,46.1],[48.58,50.6],[49.1,50.9],[52.48,54.4],[53.06,54.7],[58.5,60],[58.96,60.3],[63.06,64.8],[63.8,65]];
+    function toScene(a) {
+      let i = 0; while (i < WARP.length - 2 && a > WARP[i + 1][0]) i++;
+      const [a0, s0] = WARP[i], [a1, s1] = WARP[i + 1];
+      return s0 + Math.min(1, Math.max(0, (a - a0) / (a1 - a0 || 1))) * (s1 - s0);
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const fade = (t, a, b, c, d) => progress(t, a, b) * (1 - progress(t, c, d));
+
+    // ---------------- renderer ----------------
+    const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 200);
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x44503a, 1.1));
+    const sun = new THREE.DirectionalLight(0xffe2b8, 2.2);
+    sun.position.set(4, 9, 7); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    scene.add(sun);
+
+    const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+    function mesh(geo, m, parent, x = 0, y = 0, z = 0) {
+      const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
+    }
+    // kapsul dari titik a ke titik b
+    function bone(parent, a, b, r, m) {
+      const va = v3(...a), vb = v3(...b), d = vb.clone().sub(va);
+      const o = mesh(new THREE.CapsuleGeometry(r, d.length(), 8, 14), m, parent);
+      o.position.copy(va).addScaledVector(d, 0.5);
+      o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
+      return o;
+    }
+    const tube = (parent, pts, r, m) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p))), 32, r, 10), m, parent);
+
+    // ---------------- lapangan rumput, gawang, pepohonan, langit biru ----------------
+    function canvasTex(w, h, draw) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+    }
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const skyTex = canvasTex(540, 960, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h * 0.55);
+      gr.addColorStop(0, '#0657b5'); gr.addColorStop(0.55, '#2f8fe0'); gr.addColorStop(1, '#b9e1fa');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (const [cx, cy, sx, sy, n] of [[300, 30, 30, 50, 60], [40, 150, 60, 20, 70], [110, 210, 35, 12, 35], [270, 245, 80, 8, 40], [470, 265, 70, 25, 80], [400, 300, 60, 10, 40], [60, 320, 80, 10, 40]]) {
+        for (let i = 0; i < n; i++) {
+          const x = cx + (rnd() - 0.5) * sx * 2, y = cy + (rnd() - 0.5) * sy * 1.4, r = 5 + rnd() * 13;
+          const p = g.createRadialGradient(x, y, 0, x, y, r);
+          p.addColorStop(0, 'rgba(255,255,255,0.4)'); p.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      }
+    });
+    const grassTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#3f8f1f'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#4a9d25'; g.fillRect(0, 0, w, h / 2);
+      for (let i = 0; i < 9000; i++) {
+        const x = rnd() * w, y = rnd() * h;
+        g.strokeStyle = ['#2f7415', '#5cb32c', '#79c43a', '#357d18'][i % 4]; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 4 - rnd() * 6); g.stroke();
+      }
+    });
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping; grassTex.repeat.set(30, 30);
+    const court = new THREE.Group(); scene.add(court);
+    const floor = mesh(new THREE.PlaneGeometry(160, 160), mat(0xdddddd, 0.95, { map: grassTex, envMapIntensity: 0.3 }), court); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    const line = mat(0xf4f6f0, 0.8);
+    const stripe = (x1, z1, x2, z2, w = 0.11) => {
+      const o = mesh(new THREE.BoxGeometry(Math.hypot(x2 - x1, z2 - z1), 0.012, w), line, court, (x1 + x2) / 2, 0.012, (z1 + z2) / 2);
+      o.rotation.y = -Math.atan2(z2 - z1, x2 - x1); o.castShadow = false;
+    };
+    stripe(-30, 1.9, 30, 1.9, 0.15); stripe(-30, -5.2, 30, -5.2);
+    stripe(-3.6, -5.2, -3.6, -12); stripe(3.6, -5.2, 3.6, -12); stripe(-30, -12, 30, -12);
+    for (const [a, b] of [[[-2.6, 0, -12], [-2.6, 2.1, -12]], [[2.6, 0, -12], [2.6, 2.1, -12]], [[-2.6, 2.1, -12], [2.6, 2.1, -12]], [[-2.6, 2.1, -12], [-2.6, 1.5, -13.4]], [[2.6, 2.1, -12], [2.6, 1.5, -13.4]], [[-2.6, 1.5, -13.4], [-2.6, 0, -13.4]], [[2.6, 1.5, -13.4], [2.6, 0, -13.4]]]) bone(court, a, b, 0.07, line);
+    const netTex = canvasTex(256, 128, (g, w, h) => {
+      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5;
+      for (let x = 0; x <= w; x += 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+      for (let y = 0; y <= h; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    });
+    mesh(new THREE.PlaneGeometry(5.2, 1.75), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }), court, 0, 0.85, -13.4).castShadow = false;
+    const TREES = 520;
+    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat(0xffffff, 1, { flatShading: true, envMapIntensity: 0.2 }), TREES);
+    const td = new THREE.Object3D(), tc = new THREE.Color();
+    for (let i = 0; i < TREES; i++) {
+      const r = 0.45 + rnd() * 0.75;
+      td.position.set(-48 + (i / TREES) * 96 + (rnd() - 0.5), r * 0.8 + rnd() * 0.4, -26 - rnd() * 7);
+      td.scale.set(r * 0.85, r * (1 + rnd() * 0.5), r * 0.85); td.updateMatrix(); trees.setMatrixAt(i, td.matrix);
+      trees.setColorAt(i, tc.setHex([0x1f4d1c, 0x2d6324, 0x3f7a2a, 0x55762a, 0x6d7a2e][i % 5]));
+    }
+    court.add(trees);
+    const ballGeo = new THREE.SphereGeometry(0.21, 48, 36);
+    {
+      const phi = (1 + Math.sqrt(5)) / 2, dirs = [];
+      for (const a of [-1, 1]) for (const b of [-phi, phi]) dirs.push(v3(0, a, b).normalize(), v3(a, b, 0).normalize(), v3(b, 0, a).normalize());
+      const p = ballGeo.attributes.position, col = [], n = v3(0, 0, 0);
+      for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i).normalize(); const k = dirs.some((d) => d.dot(n) > 0.94) ? 0.015 : 0.85; col.push(k, k, k); }
+      ballGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    }
+    const ball = mesh(ballGeo, mat(0xffffff, 0.4, { vertexColors: true }), court, 0.9, 0.21, 0.7);
+
+    function makePerson(shirt, pants, hairColor) {
+      const g = new THREE.Group();
+      const skin = mat(0xf0c098, 0.55), sh = mat(shirt, 0.75), pa = mat(pants, 0.85), hair = mat(hairColor, 0.75);
+      mesh(new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), sh, g, 0, 1.02, 0);
+      const legs = [-1, 1].map((s) => {
+        const hip = new THREE.Group(); hip.position.set(0.14 * s, 0.74, 0); g.add(hip);
+        bone(hip, [0, 0, 0], [0, -0.32, 0], 0.1, pa);
+        bone(hip, [0, -0.34, 0], [0, -0.62, 0], 0.075, skin);
+        const foot = new THREE.Group(); foot.position.set(0, -0.66, 0); hip.add(foot);
+        bone(foot, [0, 0, 0], [0, 0, 0.17], 0.085, mat(0xea7a2f, 0.45));
+        return { hip, foot };
+      });
+      const arms = [-1, 1].map((s) => {
+        const p = new THREE.Group(); p.position.set(0.32 * s, 1.24, 0); g.add(p);
+        bone(p, [0.02 * s, -0.03, 0], [0.07 * s, -0.42, 0.03], 0.068, skin);
+        mesh(new THREE.SphereGeometry(0.082, 12, 12), skin, p, 0.08 * s, -0.46, 0.04);
+        return p;
+      });
+      const head = new THREE.Group(); head.position.y = 1.65; g.add(head);
+      mesh(new THREE.SphereGeometry(0.31, 28, 22), skin, head);
+      const cap = mesh(new THREE.SphereGeometry(0.327, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, head, 0, 0.03, -0.02); cap.rotation.x = -0.52;
+      mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0xdf9f78), head, 0, -0.04, 0.31);
+      const brows = [-0.11, 0.11].map((x) => {
+        const eye = mesh(new THREE.SphereGeometry(0.062, 16, 14), mat(0xffffff, 0.2), head, x, 0.03, 0.265); eye.scale.set(1, 1.15, 0.55);
+        mesh(new THREE.SphereGeometry(0.036, 12, 10), mat(0x3b2412, 0.2), head, x, 0.025, 0.295);
+        mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), head, x + 0.014, 0.045, 0.332);
+        const b = bone(head, [x - 0.045, 0.135, 0.29], [x + 0.045, 0.135, 0.29], 0.012, hair); return b;
+      });
+      const smile = mesh(new THREE.TorusGeometry(0.065, 0.013, 8, 16, Math.PI), mat(0xb4534b), head, 0, -0.11, 0.29); smile.rotation.z = Math.PI;
+      const ouch = mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0x7a2a2a), head, 0, -0.14, 0.275); ouch.scale.set(1, 1.1, 0.4);
+      return { g, legs, arms, head, brows, smile, ouch };
+    }
+    // ---------------- lintasan lari merah, tribun warna-warni, gedung dan palem ----------------
+    court.clear();
+    const trackTex = canvasTex(2048, 2048, (g, w, h) => {
+      const k = w / 60, X = (x) => (x + 30) * k, Z = (z) => (z + 45) * k, XC = -14, ZC = -12;
+      g.fillStyle = '#8e1a14'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26000; i++) { g.fillStyle = i % 2 ? 'rgba(225,90,70,0.28)' : 'rgba(80,8,5,0.28)'; g.fillRect(rnd() * w, rnd() * h, 3, 3); }
+      const lane = (x) => { g.beginPath(); g.moveTo(X(x), h); g.lineTo(X(x), Z(ZC)); g.arc(X(XC), Z(ZC), (x - XC) * k, 0, -Math.PI / 2, true); g.lineTo(0, Z(ZC - (x - XC))); };
+      lane(-4.6); g.lineTo(0, h); g.closePath(); g.fillStyle = '#5a9e2f'; g.fill();
+      lane(-4.6); g.strokeStyle = '#4fae7a'; g.lineWidth = 0.45 * k; g.stroke();
+      g.strokeStyle = '#f5f1ea'; g.lineWidth = 0.09 * k;
+      for (let x = -4.2; x <= 5; x += 1.3) { lane(x); g.stroke(); }
+      lane(6); g.strokeStyle = '#4fae7a'; g.lineWidth = 0.7 * k; g.stroke();
+    });
+    const ground = mesh(new THREE.PlaneGeometry(60, 60), mat(0xffffff, 0.95, { map: trackTex, envMapIntensity: 0.25 }), court, 0, 0, -15); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+    const far = mesh(new THREE.PlaneGeometry(200, 200), mat(0x6f9a45, 1), court, 0, -0.03, -30); far.rotation.x = -Math.PI / 2;
+    const seat = [0x2563c9, 0xf2c230, 0x2e9e55, 0xc8342b, 0x27a3c4].map((c) => mat(c, 0.65));
+    for (let i = 0; i < 15; i++) for (let r = 0; r < 4; r++) mesh(new THREE.BoxGeometry(0.62, 0.3 * (r + 1), 1.7), seat[(i + r) % 5], court, 7.2 + r * 0.62, 0.15 * (r + 1), 2 - i * 1.8);
+    mesh(new THREE.BoxGeometry(0.25, 2.5, 42), mat(0xeeeae0, 0.8), court, 9.9, 1.25, -17);
+    mesh(new THREE.BoxGeometry(0.45, 0.16, 42), mat(0x6b7684, 0.6), court, 9.9, 2.56, -17);
+    const winTex = canvasTex(256, 192, (g, w, h) => { g.fillStyle = '#eef0f2'; g.fillRect(0, 0, w, h); g.fillStyle = '#5f86a8'; for (let y = 16; y < h - 20; y += 28) for (let x = 10; x < w - 14; x += 22) g.fillRect(x, y, 14, 17); });
+    mesh(new THREE.BoxGeometry(9, 6, 2), mat(0xffffff, 0.7, { map: winTex }), court, 2.5, 3, -41);
+    mesh(new THREE.BoxGeometry(11, 2.2, 2), mat(0xe5b58f, 0.8), court, -8, 1.1, -39);
+    mesh(new THREE.BoxGeometry(11.4, 0.35, 2.4), mat(0xa8493a, 0.8), court, -8, 2.35, -39);
+    const trunk = mat(0x8a6a48, 0.9), frond = mat(0x2f7a30, 0.9, { side: THREE.DoubleSide });
+    for (let i = 0; i < 20; i++) {
+      const x = -19 + i * 2 + rnd(), z = -34 - rnd() * 3, h = 2.2 + rnd() * 1.6;
+      bone(court, [x, 0, z], [x + (rnd() - 0.5) * 0.4, h, z], 0.09, trunk);
+      for (let j = 0; j < 7; j++) { const a = j * 0.9, f = mesh(new THREE.SphereGeometry(0.62, 10, 8), frond, court, x + Math.cos(a) * 0.5, h + 0.08 - Math.abs(Math.sin(a)) * 0.12, z + Math.sin(a) * 0.5); f.scale.set(1, 0.13, 0.28); f.rotation.set(0, -a, -0.38); }
+    }
+    const bushes = mat(0x3d7a2c, 1, { flatShading: true });
+    for (let i = 0; i < 70; i++) mesh(new THREE.IcosahedronGeometry(0.6 + rnd() * 0.7, 1), bushes, court, -35 + i, 0.4, -37 - rnd() * 3);
+
+    const beni = makePerson(0xe8862a, 0x1f2937, 0x231a14); court.add(beni.g);
+    const tono = makePerson(0x3b72b8, 0x475569, 0x4a3020); court.add(tono.g);
+    const water = mat(0x7fd3ff, 0.08, { transparent: true, opacity: 0.85, metalness: 0.1 });
+    function makeBottle() {
+      const b = new THREE.Group();
+      mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.32, 20), mat(0x9fdcff, 0.05, { transparent: true, opacity: 0.45, depthWrite: false }), b);
+      for (let i = 0; i < 4; i++) { const c = mesh(new THREE.BoxGeometry(0.065, 0.065, 0.065), mat(0xe8f8ff, 0.05, { transparent: true, opacity: 0.9, emissive: 0x2a6a8a }), b, (i % 2 ? 0.025 : -0.025), -0.09 + i * 0.07, 0.02); c.rotation.set(i, i * 0.7, 0.4); }
+      mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 20), mat(0x1d6fc0, 0.4), b, 0, 0.18, 0);
+      return b;
+    }
+    const bottle = makeBottle(); beni.g.add(bottle);
+    const bottle2 = makeBottle(); tono.g.add(bottle2);
+    const drops = Array.from({ length: 22 }, () => { const d = mesh(new THREE.SphereGeometry(0.033, 10, 8), water, court); d.castShadow = false; return d; });
+
+    // ---------------- gym: dinding kayu, rak beban, treadmill ----------------
+    const gym = new THREE.Group(); gym.position.x = -LAB; scene.add(gym);
+    const black = mat(0x17181c, 0.45, { metalness: 0.55 }), steel = mat(0xb9c0c9, 0.3, { metalness: 0.85 }), rubber = mat(0x1c1d21, 0.85);
+    const box = (w, h, d, m, x, y, z, p = gym) => { const o = mesh(new THREE.BoxGeometry(w, h, d), m, p, x, y, z); o.receiveShadow = true; return o; };
+    const woodTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#9a6a42'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 420; i++) { g.strokeStyle = i % 3 ? 'rgba(70,40,20,0.3)' : 'rgba(214,165,115,0.3)'; g.lineWidth = 1 + rnd() * 3; const y = rnd() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + rnd() * 14 - 7, w * 0.6, y + rnd() * 14 - 7, w, y); g.stroke(); }
+    });
+    box(9, 0.1, 12, mat(0x9b9893, 0.4), 0, -0.07, 0);
+    box(5.6, 0.04, 5.4, mat(0x202125, 0.95), 0, 0, 0.1);
+    box(9, 4.4, 0.2, mat(0x8d8983, 0.9), 0, 2.2, -4.1).castShadow = false;
+    box(4.9, 3.3, 0.08, mat(0xffffff, 0.65, { map: woodTex }), -0.45, 1.75, -3.96);
+    box(0.2, 4.4, 12, mat(0xa5a19a, 0.9), 3.7, 2.2, 0).castShadow = false;
+    box(0.2, 4.4, 12, mat(0x77736d, 0.9), -3.7, 2.2, 0).castShadow = false;
+    box(9, 0.2, 12, mat(0x23242a, 0.9), 0, 4.5, 0).castShadow = false;
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffc477 });
+    box(7.2, 0.06, 0.06, glow, 0, 3.52, -3.9); box(0.06, 0.06, 7, glow, 3.56, 3.52, -0.5);
+    [-1.2, 0.4, 2].forEach((x) => { const l = new THREE.PointLight(0xffb870, 5, 5); l.position.set(x, 3.2, -3.1); gym.add(l); });
+    const gardenTex = canvasTex(256, 512, (g, w, h) => { g.fillStyle = '#cfe6f5'; g.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { g.fillStyle = ['#3f7d34', '#5c9a3f', '#2f6329', '#79b04e'][i % 4]; g.beginPath(); g.arc(rnd() * w, h * 0.3 + rnd() * h * 0.7, 6 + rnd() * 18, 0, 6.3); g.fill(); } });
+    const door = mesh(new THREE.PlaneGeometry(1.2, 3.2), new THREE.MeshBasicMaterial({ map: gardenTex }), gym, -3.05, 1.65, -3.9); door.castShadow = false;
+    box(0.1, 3.4, 0.14, black, -2.4, 1.7, -3.85);
+    // squat rack dan barbel
+    for (const x of [-2.15, -0.85]) for (const z of [-3.55, -2.85]) box(0.09, 2.7, 0.09, black, x, 1.35, z);
+    for (const z of [-3.55, -2.85]) box(1.4, 0.09, 0.09, black, -1.5, 2.7, z);
+    bone(gym, [-2.55, 1.55, -2.74], [-0.45, 1.55, -2.74], 0.03, steel);
+    [-2.42, -2.32, -0.68, -0.58].forEach((x) => { const p = mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.08, 32), rubber, gym, x, 1.55, -2.74); p.rotation.z = Math.PI / 2; });
+    box(0.36, 0.12, 1.0, rubber, -1.75, 0.5, -2.2); box(0.1, 0.44, 0.1, black, -1.75, 0.22, -2.55); box(0.1, 0.44, 0.1, black, -1.75, 0.22, -1.85);
+    // rak dumbel tiga tingkat
+    const dumbbell = (x, y, z, s = 1) => { const d = new THREE.Group(); d.position.set(x, y, z); d.scale.setScalar(s); gym.add(d); bone(d, [0, 0, -0.13], [0, 0, 0.13], 0.025, steel); [-0.13, 0.13].forEach((q) => { const c = mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.1, 6), rubber, d, 0, 0, q); c.rotation.x = Math.PI / 2; }); };
+    [0.42, 0.88, 1.34].forEach((y, r) => { box(2.0, 0.05, 0.42, black, 0.55, y - 0.12, -3.6); for (let i = 0; i < 8; i++) dumbbell(-0.33 + i * 0.25, y, -3.55, 1.05 - r * 0.1); });
+    [-0.5, 1.6].forEach((x) => box(0.08, 1.4, 0.4, black, x, 0.7, -3.65));
+    // rak pajangan, handuk, tanaman
+    box(1.0, 3.0, 0.3, mat(0x1d1e22, 0.7), 2.35, 1.6, -3.8);
+    [0.9, 1.65, 2.4].forEach((y) => { box(0.92, 0.04, 0.34, black, 2.35, y, -3.66); box(0.86, 0.03, 0.03, glow, 2.35, y + 0.66, -3.62); });
+    for (let i = 0; i < 3; i++) { const t = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.3, 18), mat(0xf2f0ea, 0.9), gym, 2.12 + i * 0.23, 1.02, -3.52); t.rotation.x = Math.PI / 2; }
+    [[2.15, 1.79], [2.55, 2.54]].forEach(([x, y]) => { mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.18, 14), mat(0xd9d2c5, 0.8), gym, x, y, -3.55); for (let i = 0; i < 9; i++) mesh(new THREE.IcosahedronGeometry(0.075, 0), mat(0x3c8a3a, 0.8), gym, x + (rnd() - 0.5) * 0.22, y + 0.15 + rnd() * 0.14, -3.55); });
+    // kettlebell dan bola beban
+    for (let i = 0; i < 6; i++) { const z = -3.0 + i * 0.5, r = 0.15 + (i % 3) * 0.02; mesh(new THREE.SphereGeometry(r, 20, 16), rubber, gym, 2.75, r, z); mesh(new THREE.TorusGeometry(r * 0.62, 0.032, 8, 20), black, gym, 2.75, r * 1.95, z); }
+    mesh(new THREE.SphereGeometry(0.26, 24, 18), rubber, gym, 1.95, 0.26, -3.15);
+    // kipas plafon
+    const fan = new THREE.Group(); fan.position.set(0.2, 3.75, -1.8); gym.add(fan);
+    bone(gym, [0.2, 4.4, -1.8], [0.2, 3.8, -1.8], 0.035, black);
+    mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 20), black, fan);
+    for (let i = 0; i < 4; i++) { const h = new THREE.Group(); h.rotation.y = i * Math.PI / 2; fan.add(h); box(0.85, 0.02, 0.18, black, 0.55, 0, 0, h).castShadow = false; }
+    // treadmill
+    const mill = new THREE.Group(); gym.add(mill);
+    box(2.3, 0.18, 0.92, black, 0, 0.11, 0, mill);
+    const beltTex = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#26272c'; g.fillRect(0, 0, w, h); g.fillStyle = '#45474f'; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 6, h); });
+    beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping; beltTex.repeat.set(2, 1);
+    box(2.1, 0.03, 0.66, mat(0xffffff, 0.8, { map: beltTex }), 0, 0.215, 0, mill);
+    for (const z of [-0.42, 0.42]) {
+      box(2.3, 0.07, 0.1, steel, 0, 0.23, z, mill);
+      bone(mill, [1.02, 0.2, z], [0.86, 1.28, z], 0.045, black);
+      bone(mill, [0.86, 1.14, z], [0.3, 1.1, z], 0.036, steel);
+    }
+    box(0.16, 0.36, 0.96, black, 0.9, 1.36, 0, mill).rotation.z = 0.35;
+    box(0.02, 0.22, 0.6, new THREE.MeshBasicMaterial({ color: 0x35e0c0 }), 0.79, 1.39, 0, mill).rotation.z = 0.35;
+
+
+    // ---------------- anatomi: kerongkongan, jantung, lambung ----------------
+    const lab = new THREE.Group(); lab.position.x = LAB; scene.add(lab);
+    const ghost = mat(0x8fc4ff, 0.4, { transparent: true, opacity: 0.1, depthWrite: false });
+    const torso = mesh(new THREE.CapsuleGeometry(0.98, 1.75, 16, 40), ghost, lab, 0, 1.45, -0.05); torso.scale.z = 0.7; torso.castShadow = false;
+    mesh(new THREE.SphereGeometry(0.56, 36, 28), ghost, lab, 0, 3.85, 0).castShadow = false;
+    mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.5, 24), ghost, lab, 0, 3.25, -0.05).castShadow = false;
+    const mouth = mesh(new THREE.TorusGeometry(0.1, 0.03, 10, 24), mat(0xe2736f, 0.4), lab, 0, 3.62, 0.52); mouth.scale.y = 0.6;
+    const rib = mat(0xdbe7f5, 0.6, { transparent: true, opacity: 0.16, depthWrite: false });
+    for (let i = 0; i < 6; i++) { const r = mesh(new THREE.TorusGeometry(0.88 - Math.abs(i - 2) * 0.035, 0.028, 8, 60), rib, lab, 0, 2.75 - i * 0.24, -0.05); r.rotation.x = Math.PI / 2 + 0.12; r.scale.y = 0.68; r.castShadow = false; }
+    // tabung dengan jari-jari berubah sepanjang lintasan
+    function taper(parent, pts, radius, m, seg = 70) {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => v3(...p))), RAD = 24;
+      const geo = new THREE.TubeGeometry(curve, seg, 1, RAD, false), p = geo.attributes.position, c = v3(0, 0, 0), q = v3(0, 0, 0);
+      for (let i = 0; i <= seg; i++) { curve.getPointAt(i / seg, c); const r = radius(i / seg); for (let j = 0; j <= RAD; j++) { const k = i * (RAD + 1) + j; q.fromBufferAttribute(p, k).sub(c).multiplyScalar(r).add(c); p.setXYZ(k, q.x, q.y, q.z); } }
+      geo.computeVertexNormals();
+      const o = mesh(geo, m, parent); o.userData.curve = curve; return o;
+    }
+    const OESO = [[0, 3.58, 0.45], [0, 3.42, 0.08], [0, 3.0, -0.2], [0, 2.4, -0.34], [0.04, 1.9, -0.28], [0.18, 1.52, -0.1], [0.36, 1.36, 0.05]];
+    const oeso = taper(lab, OESO, (u) => 0.1 + 0.008 * Math.sin(u * 60), mat(0xe9a08f, 0.4, { transparent: true, opacity: 0.55, depthWrite: false }));
+    const STOM = [[0.34, 1.38, 0.05], [0.6, 1.24, 0.08], [0.66, 0.95, 0.12], [0.44, 0.7, 0.14], [0.1, 0.65, 0.14], [-0.18, 0.76, 0.12]];
+    const stomM = mat(0xd9786f, 0.35, { transparent: true, opacity: 0.55, depthWrite: false, emissive: 0xff5a10, emissiveIntensity: 0 });
+    taper(lab, STOM, (u) => 0.1 + Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.26 - u * 0.015, stomM);
+    for (const u of [0, 1]) { const p = STOM[u ? 5 : 0]; mesh(new THREE.SphereGeometry(u ? 0.085 : 0.1, 18, 14), stomM, lab, ...p); }
+    // jantung
+    const heart = new THREE.Group(); heart.position.set(0.14, 2.2, 0.14); lab.add(heart);
+    const hm = mat(0xc22f3a, 0.32, { transparent: true, opacity: 0.96 });
+    const hgeo = new THREE.SphereGeometry(1, 64, 48);
+    { const p = hgeo.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const low = Math.max(0, -y); const k = 1 - 0.55 * low * low; x *= 0.4 * k; z *= 0.27 * k; y *= y < 0 ? 0.5 : 0.34; x += low * low * 0.18; p.setXYZ(i, x, y, z); } hgeo.computeVertexNormals(); }
+    mesh(hgeo, hm, heart);
+    const atriumM = mat(0xe0636a, 0.35, { emissive: 0xffc233, emissiveIntensity: 0 });
+    const atrium = mesh(new THREE.SphereGeometry(0.2, 32, 24), atriumM, heart, 0.0, 0.16, -0.24); atrium.scale.set(1.15, 0.9, 0.75);
+    mesh(new THREE.SphereGeometry(0.17, 28, 20), mat(0x9c3550, 0.4), heart, -0.28, 0.17, 0.0).scale.set(1, 1.1, 0.85);
+    taper(heart, [[-0.02, 0.22, 0.02], [-0.08, 0.55, 0.02], [0.08, 0.72, -0.02], [0.27, 0.6, -0.1], [0.27, 0.34, -0.2]], () => 0.085, mat(0xd2404a, 0.35), 40);
+    taper(heart, [[0.08, 0.2, 0.16], [0.1, 0.44, 0.14], [0.28, 0.52, 0.02]], () => 0.075, mat(0x5a72c4, 0.35), 24);
+    taper(heart, [[-0.32, 0.25, -0.02], [-0.33, 0.55, -0.04], [-0.32, 0.78, -0.05]], () => 0.062, mat(0x4a63b8, 0.35), 20);
+    const cor = mat(0xf0a04a, 0.4);
+    tube(heart, [[-0.05, 0.22, 0.27], [0.04, 0.03, 0.29], [0.12, -0.18, 0.24], [0.19, -0.38, 0.12]], 0.016, cor);
+    tube(heart, [[0.03, 0.05, 0.285], [0.19, -0.02, 0.24], [0.29, -0.14, 0.15]], 0.011, cor);
+    // tetes air yang ditelan
+    const sip = Array.from({ length: 16 }, () => { const m = mat(0x5ec8f2, 0.15, { emissive: 0x1673a8, emissiveIntensity: 0.9 }); const d = mesh(new THREE.SphereGeometry(0.075, 16, 12), m, lab); d.castShadow = false; return d; });
+    const pool = mesh(new THREE.SphereGeometry(0.25, 32, 24), mat(0x5ec8f2, 0.12, { emissive: 0x1673a8, emissiveIntensity: 0.7 }), lab, 0.42, 0.8, 0.13);
+    const COLD = new THREE.Color(0x1673a8), WARM = new THREE.Color(0xc2540f), COLD_C = new THREE.Color(0x5ec8f2), WARM_C = new THREE.Color(0xffb866);
+
+    // ---------------- animasi ----------------
+    function face(p, pain) {
+      p.ouch.visible = pain; p.smile.visible = !pain;
+      p.brows.forEach((b, i) => { b.rotation.z = Math.PI / 2 + (pain ? (i ? -0.32 : 0.32) : 0); });
+    }
+    function holdBottle(p, b, k, tilt) {
+      p.arms[1].rotation.set(lerp(-0.5, -2.15, k), 0, lerp(0.15, -0.55, k));
+      b.position.set(lerp(0.44, 0.1, k), lerp(0.98, 1.52, k), lerp(0.34, 0.46, k)); b.rotation.set(-1.25 * k * tilt, 0, 0.3 * k);
+    }
+    function reset(p) { p.g.rotation.set(0, 0, 0); p.legs.forEach((l) => l.hip.rotation.set(0, 0, 0)); p.arms.forEach((a) => a.rotation.set(0, 0, 0)); p.head.rotation.set(0, 0, 0); }
+    function poseCourt(t) {
+      const sip = t >= 46 && t < 54.6;   // minum santai setelah lari, tetap di lintasan
+      const parent = court;
+      if (beni.g.parent !== parent) parent.add(beni.g);
+      reset(beni); reset(tono);
+      mill.visible = false; fan.rotation.y = t * 5;
+      const intro = t < 15, cool = t >= 23.7 && t < 29.7, calm = t >= 46 && t < 54.6, danger = t >= 54.6 && t < 60.2, end = t >= 60.2;
+      beni.g.position.set(sip ? 0 : -0.35, 0, sip ? -0.1 : 0);
+      beni.g.rotation.y = 0.2;
+      tono.g.visible = intro || end || (danger && t > 57);
+      bottle.visible = !danger; bottle2.visible = end;
+      let pain = false;
+      if (intro) {
+        const come = easeInOutCubic(progress(t, 2.2, 3.4));
+        const up = easeInOutCubic(progress(t, 1.0, 2.2)) * (1 - progress(t, 3.1, 3.6));
+        holdBottle(beni, bottle, up, 1);
+        tono.g.position.set(lerp(3.0, 0.85, come), come < 1 ? Math.abs(Math.sin(t * 12)) * 0.08 : 0, 0.1);
+        tono.g.rotation.y = -0.65;
+        const walk = come < 1 ? Math.sin(t * 12) * 0.7 : 0;
+        tono.legs[0].hip.rotation.x = walk; tono.legs[1].hip.rotation.x = -walk;
+        const stop = progress(t, 3.0, 3.5);
+        tono.arms[0].rotation.set(-1.55 * stop, 0, 0); tono.arms[1].rotation.set(0.3 * walk, 0, 2.4 * stop + Math.sin(t * 10) * 0.12 * stop);
+        face(tono, true);
+        if (t > 3.4) { beni.head.rotation.y = 0.45; tono.head.rotation.y = -0.2; }
+        pain = t > 3.4;
+      } else if (cool || sip) {
+        const s = sip ? Math.max(0, Math.sin((t - 46) * 3.1)) : 0.5 + 0.5 * Math.min(1, Math.sin(Math.max(0, t - 23.9) * 1.5) * 2);
+        const k = sip && t < 48.2 ? 0 : easeInOutCubic(clamp(s, 0, 1));
+        holdBottle(beni, bottle, k, 1);
+        if (sip && t < 48.4) { beni.arms[0].rotation.z = -0.35 - Math.sin((t - 46) * 2.6) * 0.2; beni.g.position.y += Math.sin((t - 46) * 2.6) * 0.025; }
+      } else if (danger) {
+        const k = easeInOutCubic(progress(t, 54.8, 55.8));
+        beni.g.rotation.x = 0.22 * k; beni.g.position.y = -0.1 * k;
+        beni.arms[0].rotation.set(-1.0 * k, 0, 0.75 * k); beni.arms[1].rotation.set(-0.85 * k, 0, -0.65 * k);
+        beni.head.rotation.z = Math.sin(t * 6) * 0.07;
+        const come = easeInOutCubic(progress(t, 57, 58.4));
+        tono.g.position.set(lerp(2.8, 0.75, come), 0, 0.15); tono.g.rotation.y = -0.9; tono.arms[0].rotation.x = -1.1 * come; face(tono, true);
+        pain = true;
+      } else if (end) {
+        beni.g.position.set(-0.5, Math.abs(Math.sin(t * 5)) * 0.04, 0); tono.g.position.set(0.55, 0, 0); tono.g.rotation.y = -0.2;
+        holdBottle(beni, bottle, 0.45, 0); holdBottle(tono, bottle2, 0.45, 0);
+        tono.arms[0].rotation.set(0, 0, -2.5 - Math.sin(t * 6) * 0.18); face(tono, false);
+      }
+      face(beni, pain);
+      const wet = intro || cool ? 1 : 0;
+      drops.forEach((d, i) => {
+        const k = (t * (0.9 + (i % 5) * 0.12) + i * 0.137) % 1, a = i * 2.4;
+        d.visible = wet > 0 && !(cool && t > 26.5 && i % 2);
+        d.position.set(beni.g.position.x + Math.sin(a) * (0.34 + k * 0.2), 1.9 - k * k * 0.85, Math.cos(a) * (0.33 + k * 0.18));
+        const s = 1 - k * 0.5; d.scale.set(s, s * 1.5, s);
+      });
+    }
+    function poseBody(t) {
+      const note = t >= 29.7, irregular = t >= 35.1;
+      // detak: teratur, lalu tidak teratur
+      const ph = t * 1.25;
+      let beat = Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 8) * 0.09;
+      if (irregular) beat = Math.pow(Math.max(0, Math.sin(t * 11 + Math.sin(t * 4.3) * 3.2)), 4) * 0.075 + Math.sin(t * 29) * 0.012;
+      heart.scale.setScalar(1 + beat);
+      hm.opacity = lerp(0.96, 0.62, progress(t, 30, 31.2));
+      hm.depthWrite = !note;
+      atriumM.emissiveIntensity = note ? progress(t, 31.4, 32.2) * (irregular ? 0.35 + 0.35 * Math.abs(Math.sin(t * 13)) : 0.45) : 0;
+      const warm = progress(t, 20.7, 23.2);
+      stomM.emissiveIntensity = note ? 0 : warm * 0.45;
+      const flowing = (t >= 16.2 && t < 21.2) || t >= 33;
+      sip.forEach((d, i) => {
+        const u = ((t - 16.2) * 0.4 - i * 0.055) % 1;
+        d.visible = flowing && u > 0 && (note || (t - 16.2) * 0.4 - i * 0.055 < 2);
+        if (!d.visible) return;
+        oeso.userData.curve.getPointAt(u, d.position);
+        d.material.color.copy(COLD_C); d.material.emissive.copy(COLD);
+        d.scale.setScalar(0.75 + 0.25 * Math.sin(i * 3 + t * 6));
+      });
+      const fill = note ? 0.7 : progress(t, 17.8, 20.6);
+      pool.visible = fill > 0; pool.scale.set(1.05 * fill, 0.72 * fill, 0.8 * fill);
+      pool.material.color.copy(COLD_C).lerp(WARM_C, note ? 0 : warm); pool.material.emissive.copy(COLD).lerp(WARM, note ? 0 : warm);
+    }
+
+    // kamera: [waktu, posisi, target, set]  set: 0 lintasan, 1 anatomi
+    const CAM = [
+      [0, [0.6, 1.6, 5.2], [-0.1, 1.15, 0], 0], [2.2, [0.8, 1.7, 5.8], [0.1, 1.15, 0], 0],
+      [5.7, [1.0, 1.8, 6.2], [0.15, 1.15, 0], 0], [5.7, [-1.0, 1.7, 4.4], [-0.3, 1.45, 0], 0], [10.5, [-0.6, 1.7, 3.8], [-0.3, 1.5, 0], 0],
+      [10.5, [0.8, 1.8, 6.6], [0.1, 1.15, 0], 0], [15, [0.4, 1.8, 6.0], [0.1, 1.15, 0], 0],
+      [15, [0.2, 3.6, 11.4], [0, 2.5, 0], 1], [17, [0.5, 3.4, 10.8], [0.05, 2.4, 0], 1], [20.6, [0.9, 2.0, 7.6], [0.15, 1.5, 0], 1], [23.7, [0.3, 1.8, 6.6], [0.2, 1.35, 0], 1],
+      [23.7, [1.4, 1.7, 5.0], [-0.3, 1.2, 0], 0], [29.7, [0.2, 1.8, 4.6], [-0.3, 1.3, 0], 0],
+      [29.7, [0.6, 3.1, 9.4], [0, 2.35, 0], 1], [32, [6.6, 3.0, 2.0], [0, 2.3, -0.05], 1], [35, [6.3, 2.9, 2.4], [0, 2.3, -0.05], 1],
+      [37, [3.4, 2.9, 6.4], [0.05, 2.35, 0], 1], [41.1, [1.9, 2.8, 7.4], [0.1, 2.3, 0], 1], [46, [0.8, 2.7, 8.2], [0.05, 2.25, 0], 1],
+      [46, [1.0, 1.8, 5.8], [0, 1.15, -0.2], 0], [50.8, [0.2, 1.7, 5.0], [0, 1.25, -0.1], 0], [50.8, [-1.1, 1.8, 5.6], [0, 1.15, -0.2], 0], [54.6, [-0.4, 1.7, 5.2], [0, 1.2, -0.2], 0],
+      [54.6, [1.6, 2.1, 6.8], [-0.1, 1.75, 0], 0], [60.2, [0.4, 1.9, 7.2], [0.1, 1.75, 0], 0],
+      [60.2, [0.7, 1.8, 6.8], [0, 1.15, 0], 0], [65, [-0.2, 1.7, 5.8], [0, 1.15, 0], 0],
+    ];
+    function cameraAt(t) {
+      let i = 0; while (i < CAM.length - 2 && t >= CAM[i + 1][0]) i++;
+      const a = CAM[i], b = CAM[i + 1], k = easeInOutCubic(clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1));
+      const off = a[3] === 5 ? -LAB : a[3] ? LAB : 0;
+      camera.position.set(lerp(a[1][0], b[1][0], k) + off, lerp(a[1][1], b[1][1], k), lerp(a[1][2], b[1][2], k));
+      camera.lookAt(lerp(a[2][0], b[2][0], k) + off, lerp(a[2][1], b[2][1], k), lerp(a[2][2], b[2][2], k));
+      return a[3];
+    }
+
+    // ---------------- overlay 2D ----------------
+    const comp = $('compositeCanvas'), ctx = comp.getContext('2d');
+    const wmLight = new Image(); wmLight.src = '/assets/images/watermark-light.png';
+    const wmDark = new Image(); wmDark.src = '/assets/images/watermark-dark.png';
+    function card(t, a, b, title, desc, color, y = 270) {
+      const k = fade(t, a, a + 0.35, b - 0.3, b);
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(0, (1 - k) * 30);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; drawRoundedRect(ctx, 100, y, 880, 170, 28); ctx.fill();
+      ctx.fillStyle = color; ctx.fillRect(130, y + 32, 12, 106);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#111827'; ctx.font = '800 46px system-ui'; ctx.fillText(title, 170, y + 76, 780);
+      ctx.fillStyle = '#4b5563'; ctx.font = '500 33px system-ui'; ctx.fillText(desc, 170, y + 128, 780);
+      ctx.restore();
+    }
+    function label(text, wx, wy, wz, dx, dy, k, color = '#0f766e') {
+      if (k <= 0) return;
+      const p = v3(LAB + wx, wy, wz).project(camera);
+      const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
+      ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+      ctx.font = '700 34px system-ui'; const w = ctx.measureText(text).width + 40;
+      const bx = clamp(x + dx - w / 2, 30, W - w - 30);
+      ctx.fillStyle = color; drawRoundedRect(ctx, bx, y + dy - 30, w, 60, 16); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, bx + w / 2, y + dy + 12); ctx.restore();
+    }
+    function bigText(text, x, y, size, color, k, rot = 0) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(0.7 + 0.3 * k, 0.7 + 0.3 * k);
+      ctx.font = `900 ${size}px system-ui`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 16; ctx.strokeStyle = '#111827'; ctx.strokeText(text, 0, 0); ctx.fillStyle = color; ctx.fillText(text, 0, 0); ctx.restore();
+    }
+    function pill(text, y, color, k) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = color; drawRoundedRect(ctx, 140, y, 800, 86, 20); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 38px system-ui'; ctx.textAlign = 'center'; ctx.fillText(text, 540, y + 56, 760); ctx.restore();
+    }
+    function ecg(t, y, mode, k) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = 'rgba(8,15,28,0.92)'; drawRoundedRect(ctx, 140, y, 800, 170, 24); ctx.fill();
+      ctx.beginPath(); ctx.rect(160, y + 10, 760, 150); ctx.clip();
+      const color = mode === 'normal' ? '#4ade80' : mode === 'flat' ? '#f87171' : '#fbbf24';
+      ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.beginPath();
+      const gaps = [0, 190, 300, 560, 680, 960, 1050, 1300];
+      for (let px = 0; px <= 760; px += 4) {
+        const s = px + t * 230; let v = 0;
+        if (mode !== 'flat') {
+          let u = (s % 240) - 120;
+          if (mode !== 'normal') { u = 999; for (const g of gaps) { const q = (s % 1380) - g - 60; if (Math.abs(q) < Math.abs(u)) u = q; } v = Math.sin(s * 0.09) * 4 + Math.sin(s * 0.23) * 3; }
+          if (Math.abs(u) < 8) v += 66 * (1 - Math.abs(u) / 8);
+          else if (u > 8 && u < 20) v -= 22 * (1 - Math.abs(u - 14) / 6);
+          else if (u > 36 && u < 68) v += 17 * Math.sin((u - 36) / 32 * Math.PI);
+        }
+        const yy = y + 112 - v;
+        if (px === 0) ctx.moveTo(160 + px, yy); else ctx.lineTo(160 + px, yy);
+      }
+      ctx.stroke();
+      ctx.fillStyle = color; ctx.font = '700 30px system-ui'; ctx.textAlign = 'left';
+      ctx.fillText(mode === 'normal' ? 'Irama teratur' : mode === 'flat' ? 'Berhenti?!' : 'Irama tidak teratur', 180, y + 44);
+      ctx.restore();
+    }
+    function thermo(t) {
+      const k = fade(t, 17, 17.4, 23.3, 23.7);
+      if (k <= 0) return;
+      const w = progress(t, 20.7, 23.0);
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = '#0f172a'; drawRoundedRect(ctx, 40, 880, 380, 150, 28); ctx.fill();
+      ctx.textAlign = 'center'; ctx.fillStyle = w > 0.5 ? '#fdba74' : '#7dd3fc'; ctx.font = '900 50px system-ui'; ctx.fillText(w < 0.04 ? 'Dingin' : w < 0.9 ? 'Menghangat...' : 'Hangat', 230, 955, 340);
+      ctx.fillStyle = '#1e293b'; drawRoundedRect(ctx, 80, 985, 300, 20, 10); ctx.fill();
+      ctx.fillStyle = w > 0.5 ? '#fb923c' : '#38bdf8'; drawRoundedRect(ctx, 80, 985, 50 + 250 * w, 20, 10); ctx.fill();
+      ctx.restore();
+    }
+    function overlay(t, set) {
+      card(t, 0.2, 2.9, 'Habis Lari, Haus Banget', 'Beni mau meneguk air es', '#0284c7');
+      bigText('JANGAN!!', 660, 600, 130, '#f87171', fade(t, 3.2, 3.4, 5.3, 5.6), 0.1);
+      card(t, 5.8, 10.4, 'Yang Dipercaya Banyak Orang', 'Air dingin bikin jantung kaget lalu berhenti', '#7c3aed');
+      ecg(t, 470, t < 8 ? 'normal' : 'flat', fade(t, 6.4, 6.8, 10.2, 10.5));
+      bigText('BENARKAH? 🤔', 540, 640, 104, '#fde047', fade(t, 10.7, 11, 12, 12.3));
+      bigText('MITOS!', 540, 700, 200, '#ef4444', fade(t, 13.5, 13.7, 14.8, 15), -0.14);
+      pill('Pada orang yang sehat', 830, '#14532d', fade(t, 13.8, 14.1, 14.8, 15));
+      card(t, 15.2, 20.5, 'Air Es Tidak Masuk ke Jantung', 'Mulut, kerongkongan, lalu lambung', '#0284c7');
+      card(t, 20.8, 23.5, 'Dihangatkan oleh Tubuh', 'Suhu air mendekati suhu tubuh', '#ea580c');
+      thermo(t);
+      card(t, 23.8, 29.5, 'Minuman Sejuk Justru Membantu', 'Tubuh lebih adem, minum pun lebih banyak', '#0891b2');
+      pill('✅ Cairan tubuh terganti', 480, '#166534', fade(t, 25.4, 25.8, 29.3, 29.7));
+      pill('✅ Panas tubuh terbantu turun', 585, '#166534', fade(t, 26.6, 27, 29.3, 29.7));
+      card(t, 29.8, 34.9, '⚠️ Tapi Ada Catatan', 'Kerongkongan berada di belakang jantung', '#d97706');
+      card(t, 35.2, 40.9, 'Kasus yang Jarang', 'Minuman sangat dingin bisa memicu fibrilasi atrium', '#d97706');
+      ecg(t, 470, 'irregular', fade(t, 36, 36.4, 45.6, 45.9));
+      card(t, 41.2, 45.9, '🏥 Berdebar Setelah Minum Es?', 'Catat kejadiannya dan periksakan ke dokter', '#dc2626');
+      card(t, 46.2, 50.7, 'Cara Minum yang Aman', 'Tenangkan napas, teguk sedikit demi sedikit', '#16a34a');
+      card(t, 51, 54.5, 'Pilih Air Putih', 'Dingin atau tidak, sesuai kenyamanan', '#16a34a');
+      card(t, 54.8, 60.1, '🚨 Waspadai Tanda Bahaya', 'Saat atau setelah olahraga', '#dc2626');
+      ['Nyeri atau rasa tertekan di dada', 'Pingsan atau hampir pingsan', 'Sesak napas berat'].forEach((s, i) => pill(s, 480 + i * 105, '#7f1d1d', fade(t, 55.4 + i * 0.9, 55.8 + i * 0.9, 59.8, 60.2)));
+      card(t, 60.4, 66, 'Cukup Minum, Kenali Tubuhmu', '👉 Follow untuk tips kesehatan lainnya', '#16a34a');
+      if (set === 1) {
+        if (t < 29.7) {
+          label('Kerongkongan', 0, 2.95, -0.18, -270, -40, fade(t, 15.8, 16.2, 20.3, 20.6), '#c2410c');
+          label('Jantung', 0.4, 2.2, 0.35, 220, -40, fade(t, 16.4, 16.8, 20.3, 20.6), '#be123c');
+          label('Lambung', 0.65, 0.95, 0.35, 220, -30, fade(t, 18, 18.4, 23.3, 23.6), '#9a3412');
+        } else {
+          label('Kerongkongan', 0, 2.62, -0.34, -200, -150, fade(t, 31.9, 32.3, 35.6, 36), '#c2410c');
+          label('Serambi kiri', 0.14, 2.34, -0.2, 40, 230, fade(t, 32.5, 32.9, 35.6, 36), '#a16207');
+        }
+      }
+      const wm = set === 0 ? wmDark : wmLight;
+      if (wm.complete && wm.naturalWidth) ctx.drawImage(wm, 50, 100, 74 * (wm.naturalWidth / wm.naturalHeight), 74);
+    }
+
+    const BG_DAY = skyTex, BG_LAB = new THREE.Color(0x0d1527), BG_GYM = new THREE.Color(0x17181c);
+    function render(t) {
+      const set = cameraAt(t);
+      court.visible = set === 0; lab.visible = set === 1; gym.visible = set === 5;
+      scene.background = set === 0 ? BG_DAY : set === 1 ? BG_LAB : BG_GYM;
+      if (set === 1) poseBody(t); else poseCourt(t);
+      scene.environmentIntensity = set === 5 ? 0.5 : 0.35;
+      sun.intensity = 2.2;
+      const sx = set === 5 ? -LAB : set ? LAB : 0;
+      sun.position.set(sx + 4, 9, 7); sun.target.position.set(sx, 0, 0); sun.target.updateMatrixWorld();
+      renderer.render(scene, camera);
+      ctx.drawImage(gl, 0, 0);
+      overlay(t, set);
+      drawSubtitles(ctx, MINUMES_SUBTITLES, t, W, H);
+    }
+
+    // ---------------- audio: voiceover + efek suara ----------------
+    const vo = new Audio('/assets/audio/aires-voiceover.mp3');
+    let hasVo = false, actx = null, bus, dest, noise;
+    vo.addEventListener('canplaythrough', () => { hasVo = true; $('statusBox').textContent = 'Siap! Voiceover terpasang.'; }, { once: true });
+    function initAudio() {
+      if (actx) { actx.resume(); return; }
+      actx = new AudioContext();
+      dest = actx.createMediaStreamDestination();
+      bus = actx.createGain(); bus.gain.value = 0.6; bus.connect(actx.destination); bus.connect(dest);
+      const src = actx.createMediaElementSource(vo); src.connect(actx.destination); src.connect(dest);
+      noise = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      noise.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    }
+    function burst(freq, dur, vol, type = 'bandpass', delay = 0) {
+      const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), at = actx.currentTime + delay;
+      s.buffer = noise; f.type = type; f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      s.connect(f).connect(g).connect(bus); s.start(at); s.stop(at + dur);
+    }
+    function tone(freq, dur, vol, to = freq) {
+      const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime;
+      o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(to, at + dur);
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(bus); o.start(at); o.stop(at + dur);
+    }
+    const whoosh = () => burst(700, 0.5, 0.25, 'lowpass');
+    const pop = () => tone(700, 0.18, 0.18, 1000);
+    const step = () => burst(220, 0.12, 0.5, 'lowpass');
+    const crack = () => { burst(2400, 0.07, 1); burst(1500, 0.12, 0.8, 'bandpass', 0.07); tone(160, 0.35, 0.5, 50); };
+    const squish = () => burst(420, 0.25, 0.35);
+    const ouch = () => tone(190, 0.4, 0.2, 110);
+    const sizzle = () => burst(5200, 0.7, 0.14, "highpass");
+    const drip = () => tone(1300, 0.12, 0.12, 600);
+    const ding = () => { tone(880, 0.25, 0.2); tone(1320, 0.4, 0.14); };
+    const buzz = () => { tone(180, 0.5, 0.4, 90); burst(300, 0.35, 0.5, "lowpass"); };
+    const gulp = () => tone(420, 0.16, 0.3, 140);
+    const clink = () => { tone(2100, 0.12, 0.12); tone(2900, 0.18, 0.09); };
+    const beat = () => { tone(70, 0.14, 0.55, 45); };
+    const beep = () => tone(980, 0.1, 0.12);
+    const EVENTS = [
+      [1.2, clink], [1.9, clink], ...[2.3, 2.5, 2.7, 2.9, 3.1].map((t) => [t, step]), [3.25, buzz],
+      ...[6.5, 7.0, 7.5].map((t) => [t, beep]), [8.05, () => tone(980, 1.6, 0.1)],
+      ...[5.7, 10.5, 15, 23.7, 29.7, 46, 50.8, 54.6, 60.2].map((t) => [t, whoosh]),
+      [10.8, pop], [13.55, buzz], [14.05, ding],
+      ...[16.4, 17.0, 17.6, 18.2, 18.8, 19.4].map((t) => [t, gulp]), [22.8, ding],
+      [24.0, clink], ...[24.7, 25.5, 26.3].map((t) => [t, gulp]), [25.45, pop], [26.65, pop],
+      ...[30.2, 31.0, 31.8, 32.6, 33.4, 34.2].map((t) => [t, beat]),
+      ...[35.3, 35.6, 36.4, 36.65, 37.7, 38.3, 38.5, 39.6, 40.5, 40.75, 41.9, 42.9, 43.15, 44.4, 45.1].map((t) => [t, beat]),
+      [41.2, pop], ...[48.6, 50.6, 52.7].map((t) => [t, gulp]), [51.0, clink],
+      [54.8, ouch], [55.4, pop], [56.3, pop], [57.2, pop], [60.9, clink], [61.2, ding],
+    ];
+
+    // ---------------- loop & kontrol ----------------
+    let time = Number(params.get('t')) || 0, prev = time, playing = !params.has('t'), last = performance.now(), recorder = null, prog = null;
+    const playVo = () => { if (hasVo && time < vo.duration) { vo.currentTime = time; vo.play().catch(() => {}); } };
+    function seek(t) { time = prev = t; if (playing) playVo(); else vo.pause(); }
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (playing) {
+        time = hasVo && !vo.paused && !vo.ended ? vo.currentTime : time + dt;
+        const from = prev < 0 ? -1 : toScene(prev), to = toScene(time);
+        if (actx) EVENTS.forEach(([at, fn]) => { if (at > from && at <= to) fn(); });
+        prev = time;
+        if (time >= DURATION) { if (recorder) { recorder.stop(); recorder = null; playing = false; vo.pause(); time = DURATION; } else { seek(0); prev = -1; } }
+      }
+      render(toScene(time));
+      $('scrubber').value = time; $('timeLabel').textContent = `${time.toFixed(2)}s / ${DURATION}s`;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    $('playBtn').onclick = () => { initAudio(); playing = !playing; $('playBtn').textContent = playing ? 'Pause' : 'Play'; seek(time); };
+    $('restartBtn').onclick = () => { initAudio(); playing = true; $('playBtn').textContent = 'Pause'; seek(0); prev = -1; };
+    $('scrubber').oninput = (e) => seek(Number(e.target.value));
+    comp.onclick = () => { initAudio(); seek(time); };
+    $('recordBtn').onclick = () => {
+      if (recorder) return;
+      initAudio(); playing = true; seek(0); prev = -1;
+      const stream = new MediaStream([...comp.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      const mime = recMime(true), name = 'mitos-minum-es-jantung-3d.' + REC_EXT, chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      prog = startRecordProgress({ anchor: $('statusBox'), duration: DURATION, fileName: name, getTime: () => time });
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.onstop = () => {
+        prog.finishing();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = name; a.click();
+        prog.done();
+      };
+      recorder.start(250);
+    };
+  </script>
+</body>
+</html>

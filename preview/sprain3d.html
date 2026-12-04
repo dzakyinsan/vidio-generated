@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Keseleo: Jangan Langsung Diurut! - 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; gap: 28px; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .stage canvas { height: 94vh; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; }
+    .panel { width: 320px; display: flex; flex-direction: column; gap: 12px; background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 18px; }
+    h1 { font-size: 18px; } .meta { font-size: 12px; color: #94a3b8; }
+    .controls { display: flex; gap: 8px; }
+    button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .controls button { flex: 1; } button.export { background: #16a34a; }
+    input[type=range] { width: 100%; accent-color: #ef4444; }
+    .status-box { font-size: 12px; background: #0b1120; border-radius: 8px; padding: 9px; color: #94a3b8; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+  <div class="stage"><canvas id="compositeCanvas" width="1080" height="1920"></canvas></div>
+  <div class="panel">
+    <h1>Keseleo: Jangan Langsung Diurut!</h1>
+    <p class="meta">Pemeran: Raka. Hook → cedera saat main bola → di dalam pergelangan kaki → pertolongan pertama → kapan ke dokter.</p>
+    <div class="controls"><button id="playBtn">Pause</button><button id="restartBtn">Restart</button></div>
+    <input id="scrubber" type="range" min="0" max="60" step="0.01" value="0" />
+    <div class="meta" id="timeLabel"></div>
+    <button id="recordBtn" class="export">Rekam & Download Video 3D</button>
+    <div class="status-box" id="statusBox">Voiceover: assets/audio/sprain-voiceover.mp3</div>
+    <select onchange="if (this.value) location.href = this.value;">
+      <option value="/preview/gambut3d.html">🔥 3D Api Gambut</option>
+      <option value="/preview/minumes3d.html">🧊 3D Mitos Minum Es</option>
+      <option value="/preview/keringat3d.html">💧 3D Mitos Keringat</option>
+      <option value="/preview/sprain3d.html" selected>🦶 3D Keseleo</option>
+      <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke</option>
+      <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi</option>
+      <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+      <option value="/preview/ev3d.html">🚗 3D Mobil Listrik</option>
+      <option value="/preview/tile3d.html">🏠 3D Lantai Popping</option>
+      <option value="/preview/road3d.html">🛣️ 3D Jalan Berlubang</option>
+    </select>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
+    import { SPRAIN_SUBTITLES } from '/src/scenes/sprainSubtitles.js';
+
+    const W = 1080, H = 1920, LAB = 40;
+    const DURATION = 60;   // panjang video = durasi voiceover (detik audio); adegan dirancang 0-80 detik
+    // Peta waktu audio -> waktu adegan, agar tiap kalimat adegan jatuh tepat saat diucapkan.
+    const WARP = [[0, 0], [0.04, 0.2], [3.16, 4.6], [3.72, 5], [6.38, 9.4], [6.82, 9.6], [9.48, 13.8], [10.04, 14], [12.84, 18.4], [13.3, 18.6], [16.34, 23], [16.74, 23.2], [18.12, 25.6], [18.48, 25.8], [22.04, 30.4], [22.44, 30.6], [25.78, 35.4], [26.2, 35.6], [30.2, 40.8], [30.5, 41], [32.82, 45.4], [33.2, 45.6], [37.38, 50.2], [37.76, 50.4], [41.74, 55.8], [42.12, 56], [45.62, 60.2], [46, 60.4], [48.9, 64.4], [49.26, 64.6], [53.54, 70.6], [53.92, 70.8], [57.3, 75.4], [57.62, 75.6], [59.36, 79.4], [60, 80]];
+    function toScene(a) {
+      let i = 0; while (i < WARP.length - 2 && a > WARP[i + 1][0]) i++;
+      const [a0, s0] = WARP[i], [a1, s1] = WARP[i + 1];
+      return s0 + Math.min(1, Math.max(0, (a - a0) / (a1 - a0 || 1))) * (s1 - s0);
+    }
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const fade = (t, a, b, c, d) => progress(t, a, b) * (1 - progress(t, c, d));
+
+    // ---------------- renderer ----------------
+    const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 200);
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x44503a, 1.1));
+    const sun = new THREE.DirectionalLight(0xffe2b8, 2.2);
+    sun.position.set(4, 9, 7); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    scene.add(sun);
+
+    const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+    function mesh(geo, m, parent, x = 0, y = 0, z = 0) {
+      const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
+    }
+    // kapsul dari titik a ke titik b
+    function bone(parent, a, b, r, m) {
+      const va = v3(...a), vb = v3(...b), d = vb.clone().sub(va);
+      const o = mesh(new THREE.CapsuleGeometry(r, d.length(), 8, 14), m, parent);
+      o.position.copy(va).addScaledVector(d, 0.5);
+      o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
+      return o;
+    }
+    const tube = (parent, pts, r, m) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p))), 32, r, 10), m, parent);
+
+    // ---------------- lapangan rumput, gawang, pepohonan, langit biru ----------------
+    function canvasTex(w, h, draw) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+    }
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const skyTex = canvasTex(540, 960, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h * 0.55);
+      gr.addColorStop(0, '#0657b5'); gr.addColorStop(0.55, '#2f8fe0'); gr.addColorStop(1, '#b9e1fa');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (const [cx, cy, sx, sy, n] of [[300, 30, 30, 50, 60], [40, 150, 60, 20, 70], [110, 210, 35, 12, 35], [270, 245, 80, 8, 40], [470, 265, 70, 25, 80], [400, 300, 60, 10, 40], [60, 320, 80, 10, 40]]) {
+        for (let i = 0; i < n; i++) {
+          const x = cx + (rnd() - 0.5) * sx * 2, y = cy + (rnd() - 0.5) * sy * 1.4, r = 5 + rnd() * 13;
+          const p = g.createRadialGradient(x, y, 0, x, y, r);
+          p.addColorStop(0, 'rgba(255,255,255,0.4)'); p.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      }
+    });
+    const grassTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#3f8f1f'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#4a9d25'; g.fillRect(0, 0, w, h / 2);
+      for (let i = 0; i < 9000; i++) {
+        const x = rnd() * w, y = rnd() * h;
+        g.strokeStyle = ['#2f7415', '#5cb32c', '#79c43a', '#357d18'][i % 4]; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 4 - rnd() * 6); g.stroke();
+      }
+    });
+    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping; grassTex.repeat.set(30, 30);
+    const court = new THREE.Group(); scene.add(court);
+    const floor = mesh(new THREE.PlaneGeometry(160, 160), mat(0xdddddd, 0.95, { map: grassTex, envMapIntensity: 0.3 }), court); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    const line = mat(0xf4f6f0, 0.8);
+    const stripe = (x1, z1, x2, z2, w = 0.11) => {
+      const o = mesh(new THREE.BoxGeometry(Math.hypot(x2 - x1, z2 - z1), 0.012, w), line, court, (x1 + x2) / 2, 0.012, (z1 + z2) / 2);
+      o.rotation.y = -Math.atan2(z2 - z1, x2 - x1); o.castShadow = false;
+    };
+    stripe(-30, 1.9, 30, 1.9, 0.15); stripe(-30, -5.2, 30, -5.2);
+    stripe(-3.6, -5.2, -3.6, -12); stripe(3.6, -5.2, 3.6, -12); stripe(-30, -12, 30, -12);
+    for (const [a, b] of [[[-2.6, 0, -12], [-2.6, 2.1, -12]], [[2.6, 0, -12], [2.6, 2.1, -12]], [[-2.6, 2.1, -12], [2.6, 2.1, -12]], [[-2.6, 2.1, -12], [-2.6, 1.5, -13.4]], [[2.6, 2.1, -12], [2.6, 1.5, -13.4]], [[-2.6, 1.5, -13.4], [-2.6, 0, -13.4]], [[2.6, 1.5, -13.4], [2.6, 0, -13.4]]]) bone(court, a, b, 0.07, line);
+    const netTex = canvasTex(256, 128, (g, w, h) => {
+      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5;
+      for (let x = 0; x <= w; x += 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+      for (let y = 0; y <= h; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    });
+    mesh(new THREE.PlaneGeometry(5.2, 1.75), new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }), court, 0, 0.85, -13.4).castShadow = false;
+    const TREES = 520;
+    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat(0xffffff, 1, { flatShading: true, envMapIntensity: 0.2 }), TREES);
+    const td = new THREE.Object3D(), tc = new THREE.Color();
+    for (let i = 0; i < TREES; i++) {
+      const r = 0.45 + rnd() * 0.75;
+      td.position.set(-48 + (i / TREES) * 96 + (rnd() - 0.5), r * 0.8 + rnd() * 0.4, -26 - rnd() * 7);
+      td.scale.set(r * 0.85, r * (1 + rnd() * 0.5), r * 0.85); td.updateMatrix(); trees.setMatrixAt(i, td.matrix);
+      trees.setColorAt(i, tc.setHex([0x1f4d1c, 0x2d6324, 0x3f7a2a, 0x55762a, 0x6d7a2e][i % 5]));
+    }
+    court.add(trees);
+    const ballGeo = new THREE.SphereGeometry(0.21, 48, 36);
+    {
+      const phi = (1 + Math.sqrt(5)) / 2, dirs = [];
+      for (const a of [-1, 1]) for (const b of [-phi, phi]) dirs.push(v3(0, a, b).normalize(), v3(a, b, 0).normalize(), v3(b, 0, a).normalize());
+      const p = ballGeo.attributes.position, col = [], n = v3(0, 0, 0);
+      for (let i = 0; i < p.count; i++) { n.fromBufferAttribute(p, i).normalize(); const k = dirs.some((d) => d.dot(n) > 0.94) ? 0.015 : 0.85; col.push(k, k, k); }
+      ballGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    }
+    const ball = mesh(ballGeo, mat(0xffffff, 0.4, { vertexColors: true }), court, 0.9, 0.21, 0.7);
+
+    function makePerson(shirt, pants, hairColor) {
+      const g = new THREE.Group();
+      const skin = mat(0xf0c098, 0.55), sh = mat(shirt, 0.75), pa = mat(pants, 0.85), hair = mat(hairColor, 0.75);
+      mesh(new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), sh, g, 0, 1.02, 0);
+      const legs = [-1, 1].map((s) => {
+        const hip = new THREE.Group(); hip.position.set(0.14 * s, 0.74, 0); g.add(hip);
+        bone(hip, [0, 0, 0], [0, -0.32, 0], 0.1, pa);
+        bone(hip, [0, -0.34, 0], [0, -0.62, 0], 0.075, skin);
+        const foot = new THREE.Group(); foot.position.set(0, -0.66, 0); hip.add(foot);
+        bone(foot, [0, 0, 0], [0, 0, 0.17], 0.085, mat(0xea7a2f, 0.45));
+        return { hip, foot };
+      });
+      const arms = [-1, 1].map((s) => {
+        const p = new THREE.Group(); p.position.set(0.32 * s, 1.24, 0); g.add(p);
+        bone(p, [0.02 * s, -0.03, 0], [0.07 * s, -0.42, 0.03], 0.068, skin);
+        mesh(new THREE.SphereGeometry(0.082, 12, 12), skin, p, 0.08 * s, -0.46, 0.04);
+        return p;
+      });
+      const head = new THREE.Group(); head.position.y = 1.65; g.add(head);
+      mesh(new THREE.SphereGeometry(0.31, 28, 22), skin, head);
+      const cap = mesh(new THREE.SphereGeometry(0.327, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, head, 0, 0.03, -0.02); cap.rotation.x = -0.52;
+      mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0xdf9f78), head, 0, -0.04, 0.31);
+      const brows = [-0.11, 0.11].map((x) => {
+        const eye = mesh(new THREE.SphereGeometry(0.062, 16, 14), mat(0xffffff, 0.2), head, x, 0.03, 0.265); eye.scale.set(1, 1.15, 0.55);
+        mesh(new THREE.SphereGeometry(0.036, 12, 10), mat(0x3b2412, 0.2), head, x, 0.025, 0.295);
+        mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), head, x + 0.014, 0.045, 0.332);
+        const b = bone(head, [x - 0.045, 0.135, 0.29], [x + 0.045, 0.135, 0.29], 0.012, hair); return b;
+      });
+      const smile = mesh(new THREE.TorusGeometry(0.065, 0.013, 8, 16, Math.PI), mat(0xb4534b), head, 0, -0.11, 0.29); smile.rotation.z = Math.PI;
+      const ouch = mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0x7a2a2a), head, 0, -0.14, 0.275); ouch.scale.set(1, 1.1, 0.4);
+      return { g, legs, arms, head, brows, smile, ouch };
+    }
+    const raka = makePerson(0xd9473f, 0x1f2937, 0x231a14); court.add(raka.g);
+    const budi = makePerson(0x3b72b8, 0x475569, 0x4a3020); court.add(budi.g);
+    const courtBandage = mat(0xd8b48a, 0.9);
+    const bump = mesh(new THREE.SphereGeometry(0.115, 16, 12), mat(0xd9534f, 0.5), raka.legs[1].hip, 0, -0.6, 0.01);
+    const bandRings = [0, 1, 2].map((i) => { const r = mesh(new THREE.TorusGeometry(0.088, 0.025, 8, 20), courtBandage, raka.legs[1].hip, 0, -0.5 - i * 0.055, 0); r.rotation.x = Math.PI / 2; return r; });
+
+    // ---------------- model pergelangan kaki ----------------
+    const lab = new THREE.Group(); lab.position.x = LAB; scene.add(lab);
+    const ankle = new THREE.Group(); lab.add(ankle);
+    ankle.rotation.y = -0.42; // sedikit serong agar jari-jari terlihat
+    // Kulit tungkai & kaki: satu permukaan mulus dari gabungan bentuk (SDF) lalu dipoligonisasi (surface nets)
+    function segDist(x, y, z, p) {
+      const [ax, ay, az, ra, bx, by, bz, rb] = p, dx = bx - ax, dy = by - ay, dz = bz - az;
+      const h = clamp(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1);
+      return Math.hypot(x - ax - dx * h, y - ay - dy * h, z - az - dz * h) - (ra + (rb - ra) * h);
+    }
+    const smin = (a, b, k) => { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h); };
+    const BODY = [
+      [-0.12, 4.3, 0, 0.47, -0.22, 2.85, 0, 0.5], [-0.22, 2.85, 0, 0.5, -0.07, 1.55, 0, 0.3], [-0.07, 1.55, 0, 0.3, -0.03, 0.98, 0, 0.35],
+      [-0.25, 1.35, 0, 0.17, -0.5, 0.62, 0, 0.27], [-0.42, 0.47, 0, 0.35, 0.05, 0.52, 0, 0.35],
+      [-0.02, 1.0, 0.02, 0.31, 0.7, 0.52, 0.05, 0.23],
+      [-0.2, 0.43, 0.1, 0.3, 1.1, 0.3, 0.22, 0.2], [-0.2, 0.43, -0.12, 0.3, 1.02, 0.28, -0.24, 0.17], [0.2, 0.55, 0, 0.3, 1.05, 0.34, -0.02, 0.19],
+      [0.05, 1.06, 0.2, 0.14, 0.06, 1.05, 0.2, 0.14],
+    ];
+    const TOES = [[0.27, 1.66, 0.135], [0.06, 1.6, 0.088], [-0.11, 1.52, 0.082], [-0.26, 1.43, 0.076], [-0.39, 1.33, 0.073]]
+      .map(([z, len, r]) => [1.05, 0.27, z * 0.92, r * 1.08, len, 0.12 + r, z * 1.04, r]);
+    function footSDF(x, y, z) {
+      let d = 9;
+      for (const p of BODY) d = smin(d, segDist(x, y, z, p), 0.16);
+      let t = 9;
+      for (const p of TOES) t = Math.min(t, segDist(x, y, z, p));
+      d = smin(d, t, 0.035);
+      const sole = 0.13 + 0.07 * Math.exp(-((x - 0.3) ** 2) / 0.12) * clamp(z * 4, 0, 1); // lengkung telapak
+      d = -smin(-d, -(sole - y), 0.09);
+      return Math.max(d, y - 4.2);
+    }
+    function surfaceNets(f, min, max, h) {
+      const n = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / h) + 1), [nx, ny, nz] = n;
+      const id = (i, j, k) => i + nx * (j + ny * k);
+      const val = new Float32Array(nx * ny * nz), vid = new Int32Array(nx * ny * nz).fill(-1), pos = [], ind = [];
+      for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) val[id(i, j, k)] = f(min[0] + i * h, min[1] + j * h, min[2] + k * h);
+      const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+      const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+      for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        const v = C.map((c) => val[id(i + c[0], j + c[1], k + c[2])]);
+        let sx = 0, sy = 0, sz = 0, m = 0;
+        for (const [a, b] of E) if ((v[a] < 0) !== (v[b] < 0)) {
+          const u = v[a] / (v[a] - v[b]);
+          sx += C[a][0] + (C[b][0] - C[a][0]) * u; sy += C[a][1] + (C[b][1] - C[a][1]) * u; sz += C[a][2] + (C[b][2] - C[a][2]) * u; m++;
+        }
+        if (!m) continue;
+        vid[id(i, j, k)] = pos.length / 3;
+        pos.push(min[0] + (i + sx / m) * h, min[1] + (j + sy / m) * h, min[2] + (k + sz / m) * h);
+      }
+      const A = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+        const a = val[id(i, j, k)];
+        for (let d = 0; d < 3; d++) {
+          const b = val[id(i + A[d][0], j + A[d][1], k + A[d][2])];
+          if ((a < 0) === (b < 0)) continue;
+          const u = A[(d + 1) % 3], w = A[(d + 2) % 3];
+          const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([p, r]) => vid[id(i - u[0] * (1 - p) - w[0] * (1 - r), j - u[1] * (1 - p) - w[1] * (1 - r), k - u[2] * (1 - p) - w[2] * (1 - r))]);
+          if (q.includes(-1)) continue;
+          if (a < 0) ind.push(q[0], q[1], q[2], q[0], q[2], q[3]); else ind.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(ind); geo.computeVertexNormals();
+      return geo;
+    }
+    const skinGeo = surfaceNets(footSDF, [-0.95, 0.04, -0.72], [1.92, 4.32, 0.74], 0.036);
+    const skinBase = skinGeo.attributes.position.array.slice(), skinNorm = skinGeo.attributes.normal.array.slice();
+    const skinCol = new Float32Array(skinBase.length);
+    skinGeo.setAttribute('color', new THREE.BufferAttribute(skinCol, 3));
+    const skinM = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55, transparent: false, opacity: 1 });
+    const skinG = new THREE.Group(); ankle.add(skinG);
+    const skinMesh = mesh(skinGeo, skinM, skinG);
+    const nailM = new THREE.MeshPhysicalMaterial({ color: 0xf3c3b4, roughness: 0.25, clearcoat: 0.6 });
+    for (const p of TOES) { const o = mesh(new THREE.SphereGeometry(p[7], 16, 12), nailM, skinG, p[4] - 0.02, p[5] + p[7] * 0.86, p[6]); o.scale.set(0.85, 0.28, 0.65); o.rotation.z = -0.15; }
+    const C_SKIN = new THREE.Color(0xe9ab86), C_RED = new THREE.Color(0xd4453f), C_BRUISE = new THREE.Color(0x6b3a86), C_TMP = new THREE.Color();
+    // bengkak = permukaan kulit menggembung di mata kaki + memerah/memar
+    function setSwelling(s, bruise) {
+      const p = skinGeo.attributes.position.array;
+      for (let i = 0; i < p.length; i += 3) {
+        const x = skinBase[i], y = skinBase[i + 1], z = skinBase[i + 2];
+        const w = Math.exp(-((x + 0.02) ** 2 + (y - 0.9) ** 2 + (z - 0.3) ** 2) / 0.13);
+        const b = Math.exp(-((x + 0.25) ** 2 * 0.7 + (y - 0.62) ** 2 + (z - 0.35) ** 2) / 0.05);
+        const k = w * s * 0.17;
+        p[i] = x + skinNorm[i] * k; p[i + 1] = y + skinNorm[i + 1] * k; p[i + 2] = z + skinNorm[i + 2] * k;
+        C_TMP.copy(C_SKIN).lerp(C_RED, clamp(w * s * 0.7, 0, 1)).lerp(C_BRUISE, clamp(b * bruise * 1.2, 0, 0.9));
+        skinCol[i] = C_TMP.r; skinCol[i + 1] = C_TMP.g; skinCol[i + 2] = C_TMP.b;
+      }
+      skinGeo.attributes.position.needsUpdate = true; skinGeo.attributes.color.needsUpdate = true;
+      skinGeo.computeVertexNormals();
+    }
+
+    // tulang (krem kecokelatan), tendon/otot merah dengan ujung putih berserat
+    const bones = new THREE.Group(); ankle.add(bones);
+    const boneM = mat(0xd5bd94, 0.6);
+    const knob = (x, y, z, r, sx = 1, sy = 1, sz = 1) => { const o = mesh(new THREE.SphereGeometry(r, 24, 18), boneM, bones, x, y, z); o.scale.set(sx, sy, sz); return o; };
+    bone(bones, [-0.04, 1.35, -0.04], [-0.14, 4.1, -0.04], 0.14, boneM);
+    knob(0.0, 1.22, -0.02, 0.23, 1.15, 0.85, 0.95); knob(-0.03, 1.4, -0.03, 0.19, 0.95, 1.3, 0.9);
+    bone(bones, [-0.25, 1.1, 0.14], [-0.36, 4.0, 0.06], 0.062, boneM); knob(-0.24, 1.08, 0.17, 0.11, 0.9, 1.4, 0.8);
+    knob(0.08, 0.88, 0, 0.2, 1.4, 0.7, 1);
+    knob(-0.36, 0.55, 0, 0.23, 1.45, 0.9, 0.85); bone(bones, [-0.3, 0.57, 0.02], [0.12, 0.66, 0.05], 0.12, boneM);
+    for (const [x, y, z, r] of [[0.38, 0.7, 0.1, 0.12], [0.55, 0.6, 0.2, 0.095], [0.58, 0.58, 0.0, 0.095], [0.5, 0.5, -0.17, 0.1], [0.32, 0.52, -0.05, 0.11]]) knob(x, y, z, r, 1.05, 0.9, 0.95);
+    TOES.forEach((p, i) => {
+      const z = p[6], r = i ? 0.036 : 0.052, base = [0.64, 0.56 - i * 0.015, 0.22 - i * 0.12], head = [1.12 - i * 0.025, 0.31, z * 0.95], tip = p[4] - 0.07;
+      bone(bones, base, head, r, boneM); knob(...base, r * 1.7); knob(...head, r * 1.6);
+      const midx = (head[0] + tip) / 2;
+      bone(bones, [head[0] + 0.07, 0.29, z], [midx - 0.02, 0.27, z], r * 0.75, boneM);
+      bone(bones, [midx + 0.05, 0.26, z], [tip, 0.23, z], r * 0.65, boneM);
+    });
+    const fiberM = mat(0xffffff, 0.45, { vertexColors: true });
+    // seutas otot/tendon: meruncing di ujung; warna putih (tendon) -> merah (otot) menurut rentang [w0,w1]
+    function strand(pts, r, w0, w1, flat = 0.55) {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => v3(...p)));
+      const SEG = 48, RAD = 10, geo = new THREE.TubeGeometry(curve, SEG, r, RAD, false);
+      const p = geo.attributes.position, col = [], c = new THREE.Color(), q = v3(0, 0, 0);
+      const red = new THREE.Color(0xb8343a), red2 = new THREE.Color(0xe0646a), white = new THREE.Color(0xeee3d8);
+      for (let i = 0; i <= SEG; i++) {
+        const u = i / SEG, center = curve.getPointAt(u), taper = 0.28 + 0.72 * Math.pow(Math.sin(Math.PI * (0.06 + 0.88 * u)), 0.7);
+        for (let j = 0; j <= RAD; j++) {
+          const k = i * (RAD + 1) + j;
+          q.fromBufferAttribute(p, k).sub(center).multiplyScalar(taper); q.z *= flat; q.add(center); p.setXYZ(k, q.x, q.y, q.z);
+          c.copy(red).lerp(red2, (j % 2) * 0.8);
+          const wh = progress(u, w0 - 0.15, w0 + 0.05) * (1 - progress(u, w1 - 0.05, w1 + 0.15));
+          c.lerp(white, clamp(wh - (j % 3 === 0 ? 0.25 : 0), 0, 1)); col.push(c.r, c.g, c.b);
+        }
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      return mesh(geo, fiberM, bones);
+    }
+    // tibialis & ekstensor: dari tungkai menyilang ke punggung kaki sampai jari
+    strand([[-0.34, 3.9, 0.22], [-0.05, 2.7, 0.27], [0.13, 1.75, 0.27], [0.33, 1.05, 0.25], [0.68, 0.7, 0.27], [1.12, 0.45, 0.27], [1.52, 0.32, 0.26]], 0.07, 0.68, 1);
+    TOES.slice(1).forEach((p, i) => strand([[0.1, 3.8 - i * 0.25, 0.14 - i * 0.1], [0.08, 2.1, 0.22 - i * 0.1], [0.24, 1.2, 0.2 - i * 0.1], [0.7, 0.66, p[6] * 0.9], [1.15, 0.43, p[6]], [p[4] - 0.08, 0.3, p[6]]], 0.045, 0.55, 1));
+    strand([[0.06, 4.0, 0.2], [0.22, 3.0, 0.2], [0.18, 2.2, 0.12], [0.08, 1.7, 0.14]], 0.12, 0.85, 1);
+    strand([[-0.12, 4.0, 0.24], [-0.22, 3.1, 0.3], [-0.14, 2.2, 0.24], [-0.08, 1.6, 0.2]], 0.1, 0.8, 1);
+    // betis -> tendon Achilles ke tumit
+    strand([[-0.46, 3.9, 0.06], [-0.56, 3.0, 0.1], [-0.43, 2.1, 0.08], [-0.44, 1.3, 0.04], [-0.62, 0.62, 0.04]], 0.15, 0.55, 1, 0.8);
+    strand([[-0.38, 3.8, -0.18], [-0.45, 2.8, -0.2], [-0.4, 1.7, -0.1], [-0.56, 0.7, -0.1]], 0.13, 0.65, 1, 0.8);
+    // peroneus: lewat belakang mata kaki ke bawah kaki
+    strand([[-0.34, 3.5, 0.24], [-0.37, 2.3, 0.27], [-0.4, 1.25, 0.26], [-0.33, 0.78, 0.33], [0.08, 0.5, 0.36], [0.55, 0.42, 0.36]], 0.048, 0.4, 0.8);
+    // retinakulum (pita putih melintang)
+    strand([[-0.36, 1.6, 0.18], [-0.05, 1.46, 0.31], [0.28, 1.28, 0.18]], 0.065, 0.1, 0.9, 0.35);
+    // otot telapak
+    for (const [z, y] of [[0.25, 0.27], [0.08, 0.23], [-0.14, 0.25]]) strand([[-0.62, 0.46, z * 0.6], [-0.25, y + 0.03, z], [0.4, y + 0.02, z * 1.1], [1.08, y, z]], 0.075, 0.82, 1, 0.9);
+    strand([[0.18, 0.78, 0.2], [0.45, 0.72, 0.28], [0.75, 0.55, 0.22]], 0.085, 0.45, 0.65, 0.5);
+
+    const ligM = mat(0xf4ece0, 0.4, { emissive: 0x000000 });
+    tube(bones, [[-0.25, 1.1, 0.27], [-0.31, 0.84, 0.31], [-0.34, 0.6, 0.27]], 0.045, ligM);
+    tube(bones, [[-0.28, 1.14, 0.24], [-0.43, 0.94, 0.22], [-0.43, 0.8, 0.14]], 0.04, ligM);
+    const whole = tube(bones, [[-0.22, 1.1, 0.29], [-0.02, 0.97, 0.35], [0.2, 0.87, 0.25]], 0.05, ligM);
+    const torn = new THREE.Group(); bones.add(torn);
+    tube(torn, [[-0.22, 1.1, 0.29], [-0.13, 1.05, 0.34], [-0.07, 1.04, 0.37]], 0.05, ligM);
+    tube(torn, [[0.2, 0.87, 0.25], [0.11, 0.9, 0.32], [0.07, 0.88, 0.37]], 0.05, ligM);
+    const frays = [];
+    for (let i = 0; i < 8; i++) {
+      const left = i < 4, x = left ? -0.07 : 0.07, y = left ? 1.04 : 0.88, s = left ? 1 : -1, j = (i % 4) - 1.5;
+      frays.push(bone(torn, [x, y, 0.37], [x + s * 0.07, y + j * 0.032, 0.39], 0.008, ligM));
+    }
+    const BLOOD = 70;
+    const blood = new THREE.InstancedMesh(new THREE.SphereGeometry(0.027, 8, 8), mat(0xc81e2c, 0.35), BLOOD); ankle.add(blood);
+    const dummy = new THREE.Object3D();
+    // tangan pengurut
+    const handM = mat(0xc98d66, 0.6);
+    const hands = [-1, 1].map((s) => {
+      const h = new THREE.Group(); ankle.add(h);
+      mesh(new THREE.SphereGeometry(0.24, 20, 16), handM, h).scale.set(1, 0.75, 0.7);
+      for (let i = 0; i < 4; i++) bone(h, [-s * 0.1, 0.14 - i * 0.095, 0], [-s * 0.38, 0.14 - i * 0.095, -0.08], 0.043, handM);
+      bone(h, [s * 0.05, 0, 0], [s * 0.85, 0.2, 0.15], 0.15, handM);
+      return h;
+    });
+    const heatM = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.6 });
+    const heatLines = [0, 1, 2, 3].map((i) => tube(ankle, [[0, 0, 0], [0.09, 0.16, 0], [-0.07, 0.34, 0], [0.04, 0.5, 0]], 0.022, heatM));
+    // kompres es (dibungkus kain), perban, bantal
+    const ice = new THREE.Group(); ankle.add(ice);
+    mesh(new THREE.SphereGeometry(0.36, 24, 18), mat(0xeef2f7, 0.9), ice).scale.set(1.15, 0.85, 0.5);
+    const cubeM = mat(0x9fd8f5, 0.15, { emissive: 0x1d6fa5, emissiveIntensity: 0.35 });
+    for (const [x, y] of [[-0.17, 0.07], [0.09, 0.1], [-0.03, -0.1], [0.21, -0.07]]) mesh(new THREE.BoxGeometry(0.13, 0.13, 0.1), cubeM, ice, x, y, 0.17).rotation.z = x * 3;
+    const bandM = mat(0xd8b48a, 0.92), bandM2 = mat(0xc9a176, 0.92);
+    const bandGeo = surfaceNets((x, y, z) => footSDF(x, y, z) - 0.048, [-1.0, 0.04, -0.76], [1.0, 2.0, 0.78], 0.036);
+    const slabs = Array.from({ length: 9 }, () => []);
+    {
+      const ix = bandGeo.index.array, p = bandGeo.attributes.position;
+      for (let i = 0; i < ix.length; i += 3) {
+        const x = (p.getX(ix[i]) + p.getX(ix[i + 1]) + p.getX(ix[i + 2])) / 3, y = (p.getY(ix[i]) + p.getY(ix[i + 1]) + p.getY(ix[i + 2])) / 3;
+        let n = -1;
+        if (y < 0.8 && x >= 0.1 && x < 0.82) n = Math.min(3, Math.floor((0.82 - x) / 0.18));
+        else if (y < 0.8 && x < 0.1 && x > -0.22) n = 4;
+        else if (y >= 0.8 && y < 1.85 && x < 0.55) n = Math.min(8, 4 + Math.floor((y - 0.8) / 0.21));
+        if (n >= 0) slabs[n].push(ix[i], ix[i + 1], ix[i + 2]);
+      }
+    }
+    const wraps = slabs.map((list, n) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', bandGeo.attributes.position); g.setAttribute('normal', bandGeo.attributes.normal); g.setIndex(list);
+      return mesh(g, n % 2 ? bandM2 : bandM, ankle);
+    });
+    const pillow = mesh(new THREE.CapsuleGeometry(0.42, 1.5, 12, 24), mat(0x5b74a8, 0.9), lab, 0.35, -0.35, 0); pillow.rotation.z = Math.PI / 2;
+    const base = mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.1, 64), mat(0x1b2944, 0.8), lab, 0, -0.85, 0); base.receiveShadow = true;
+
+    // ---------------- animasi ----------------
+    function poseCourt(t) {
+      const end = t >= 70.7;
+      const sit = end ? 1 : easeInOutCubic(progress(t, 11.4, 12.8));
+      const run = progress(t, 4.8, 9.6), jump = progress(t, 9.7, 11.0);
+      const x = lerp(-2.4, -0.3, run) + 0.5 * jump;
+      const hop = Math.sin(jump * Math.PI) * 0.75;
+      raka.g.position.set(end ? 0.2 : x, hop - 0.58 * sit, 0);
+      raka.g.rotation.set(-0.12 * sit, end ? 0.55 : lerp(1.2, 0.75, progress(t, 9.2, 11.4)), 0);
+      const sw = t < 9.6 ? Math.sin(t * 11) * 0.7 : 0;
+      raka.legs[0].hip.rotation.x = lerp(sw, -1.45, sit);
+      raka.legs[1].hip.rotation.x = lerp(-sw, -1.42, sit);
+      raka.legs[1].foot.rotation.z = !end && t > 10.9 ? 0.85 : 0;
+      raka.arms[0].rotation.set(lerp(-sw, 0.55, sit), 0, -0.25 * sit - Math.sin(jump * Math.PI) * 2.2);
+      raka.arms[1].rotation.set(lerp(sw, end ? 0.55 : -0.75, sit), 0, 0.25 * sit + Math.sin(jump * Math.PI) * 2.2);
+      const pain = !end && t > 11;
+      raka.ouch.visible = pain; raka.smile.visible = !pain;
+      raka.brows.forEach((b, i) => { b.rotation.z = Math.PI / 2 + (pain ? (i ? -0.35 : 0.35) : 0); });
+      raka.head.rotation.z = pain ? Math.sin(t * 7) * 0.05 : 0;
+      bandRings.forEach((r) => { r.visible = end; });
+      bump.visible = pain; bump.scale.setScalar(0.6 + 0.4 * progress(t, 12, 18) + 0.05 * Math.sin(t * 6));
+      ball.position.set(t < 9.6 ? x + 0.65 : 1.8, 0.2 + (t < 9.6 ? Math.abs(Math.sin(t * 6)) * 0.12 : 0), 0.5);
+      ball.rotation.z = -Math.min(t, 11) * 5;
+      const come = easeInOutCubic(progress(t, 15.8, 18.8));
+      const kneel = end ? 0 : progress(t, 18.8, 19.8);
+      budi.g.visible = end || t > 15.8;
+      budi.g.position.set(end ? -0.8 : lerp(3.4, 1.4, come), -0.34 * kneel, end ? -0.1 : 0.45);
+      budi.g.rotation.y = end ? 0.35 : -1.15;
+      const walk = !end && come < 1 ? Math.sin(t * 9) * 0.5 : 0;
+      budi.legs[0].hip.rotation.x = walk - 1.25 * kneel;
+      budi.legs[1].hip.rotation.x = -walk + 0.7 * kneel;
+      const reach = kneel * (1 - progress(t, 23.2, 23.8));
+      budi.arms.forEach((a, i) => a.rotation.set(-1.15 * reach + Math.sin(t * 8 + i * 3) * 0.12 * reach, 0, 0));
+      if (end) budi.arms[1].rotation.set(0, 0, 2.5 + Math.sin(t * 6) * 0.15);
+      budi.ouch.visible = false;
+    }
+    function poseAnkle(t) {
+      const hook = t < 4.8, inside = t >= 25.8 && t < 45.6, care = t >= 45.6;
+      skinM.opacity = inside ? 0.17 : 1; skinM.transparent = inside; skinM.depthWrite = !inside; skinM.needsUpdate = true;
+      bones.visible = inside;
+      const rip = hook ? 1 : progress(t, 27.6, 28.2);
+      whole.visible = rip < 0.5; torn.visible = !whole.visible;
+      const wide = progress(t, 41.0, 44.5);
+      torn.children[0].position.x = -wide * 0.04; torn.children[1].position.x = wide * 0.04;
+      frays.forEach((f, i) => { f.visible = true; f.scale.y = 1 + wide * 0.8; });
+      ligM.emissive.setRGB(rip * (0.25 + 0.25 * Math.sin(t * 8)) * (inside ? 1 : 0), 0, 0);
+      ankle.rotation.z = t >= 25.8 && t < 28 ? -Math.sin(progress(t, 26.2, 28) * Math.PI) * 0.28 : 0;
+      let s = hook ? lerp(0.55, 1.25, progress(t, 0.5, 4.5)) : lerp(0.2, 0.8, progress(t, 30.6, 35)) + 0.55 * progress(t, 36.5, 44);
+      if (care) s = lerp(1.05, 0.55, progress(t, 52, 63));
+      const br = hook ? 0.75 : care ? 0.65 * (1 - progress(t, 56, 58)) : 0.65 * progress(t, 32.5, 35);
+      setSwelling(care && t > 57.5 ? 0.15 : s, br);
+      skinMesh.renderOrder = 3;
+      const leak = inside ? progress(t, 30.6, 31.5) : 0;
+      blood.visible = leak > 0;
+      const rate = 0.45 + 0.7 * progress(t, 36, 38);
+      for (let i = 0; i < BLOOD; i++) {
+        const u = (t * rate + i * 0.1373) % 1, a = i * 2.399;
+        const R = u * (0.22 + 0.25 * progress(t, 36, 40));
+        dummy.position.set(Math.cos(a) * R, 0.96 + Math.sin(a) * R - u * u * 0.18, 0.38 + 0.12 * Math.sin(i));
+        dummy.scale.setScalar(leak * (1 - u * 0.75) * (i < 35 || t > 36 ? 1 : 0));
+        dummy.updateMatrix(); blood.setMatrixAt(i, dummy.matrix);
+      }
+      blood.instanceMatrix.needsUpdate = true;
+      const rub = hook || (t >= 35.6 && t < 45.4);
+      hands.forEach((h, i) => {
+        const d = i ? 1 : -1;
+        h.visible = rub;
+        const press = Math.sin(t * 5.5 + i * Math.PI);
+        h.position.set(d * (0.74 - 0.13 * Math.max(0, press)) - 0.05, 0.95 + Math.cos(t * 5.5 + i) * 0.17, 0.45);
+      });
+      heatLines.forEach((h, i) => {
+        h.visible = t >= 36.8 && t < 41;
+        const u = (t * 0.7 + i * 0.25) % 1;
+        h.position.set(-0.75 + i * 0.45, 1.25 + u * 0.7, 0.55);
+        h.scale.setScalar(Math.sin(u * Math.PI));
+      });
+      ice.visible = t >= 50.4 && t < 55.9;
+      ice.position.set(0.14, 0.9, 0.46 + (1 - easeInOutCubic(progress(t, 50.4, 52))) * 1.5);
+      const w = progress(t, 56.2, 59.4) * wraps.length;
+      wraps.forEach((o, i) => { o.visible = care && i < w; });
+      const lift = easeInOutCubic(progress(t, 60.5, 62.5));
+      ankle.position.set(-0.28, lift * 0.75, 0); // digeser agar jari kaki masuk bingkai
+      if (care) ankle.rotation.z = lift * 0.2;
+      pillow.visible = care; pillow.position.y = -0.35 + lift * 0.62;
+    }
+
+    // [waktu, posisi kamera, titik pandang, lab?] ; waktu ganda = cut
+    const CAM = [
+      [0, [1.3, 1.9, 6.2], [0.25, 1.15, 0], 1], [4.8, [0.7, 1.6, 5.4], [0.15, 1.1, 0], 1],
+      [4.8, [0.5, 2.3, 8.2], [-0.9, 1.1, 0], 0], [9.6, [1.0, 2.0, 7.4], [-0.1, 1.2, 0], 0],
+      [13.8, [1.2, 1.5, 5.6], [0.3, 0.7, 0], 0], [16.2, [1.1, 1.3, 5.2], [0.5, 0.6, 0], 0],
+      [19, [0.9, 1.9, 7.4], [0.75, 0.7, 0], 0], [25.8, [0.8, 1.7, 6.6], [0.7, 0.7, 0], 0],
+      [25.8, [1.2, 2.0, 7.6], [0.25, 1.3, 0], 1], [30.4, [0.4, 1.4, 4.6], [0, 1.0, 0], 1],
+      [35.4, [0.9, 1.5, 5.0], [0, 1.0, 0], 1], [38, [0.3, 1.7, 6.4], [0, 1.2, 0], 1], [45.6, [0, 1.3, 4.8], [0, 1.0, 0], 1],
+      [45.6, [1.6, 2.2, 8.4], [0.25, 1.2, 0], 1], [50.4, [0.8, 1.7, 6.4], [0.15, 1.0, 0], 1],
+      [60.2, [0.6, 1.8, 6.8], [0.15, 1.1, 0], 1], [62.6, [0.3, 2.2, 9.6], [0.2, 2.1, 0], 1],
+      [70.8, [0.3, 2.2, 9.2], [0.2, 2.0, 0], 1],
+      [70.8, [0.2, 1.7, 7.0], [-0.25, 0.9, 0], 0], [80, [-0.1, 1.5, 5.8], [-0.3, 0.9, 0], 0],
+    ];
+    function cameraAt(t) {
+      let i = 0; while (i < CAM.length - 2 && t >= CAM[i + 1][0]) i++;
+      const a = CAM[i], b = CAM[i + 1], k = easeInOutCubic(clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1));
+      const off = a[3] ? LAB : 0;
+      camera.position.set(lerp(a[1][0], b[1][0], k) + off, lerp(a[1][1], b[1][1], k), lerp(a[1][2], b[1][2], k));
+      camera.lookAt(lerp(a[2][0], b[2][0], k) + off, lerp(a[2][1], b[2][1], k), lerp(a[2][2], b[2][2], k));
+      if (t > 10.9 && t < 11.5) camera.position.x += Math.sin(t * 90) * 0.07 * (11.5 - t);
+      return !!a[3];
+    }
+
+    // ---------------- overlay 2D ----------------
+    const comp = $('compositeCanvas'), ctx = comp.getContext('2d');
+    const wmLight = new Image(); wmLight.src = '/assets/images/watermark-light.png';
+    const wmDark = new Image(); wmDark.src = '/assets/images/watermark-dark.png';
+    function card(t, a, b, title, desc, color, y = 270) {
+      const k = fade(t, a, a + 0.35, b - 0.3, b);
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(0, (1 - k) * 30);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; drawRoundedRect(ctx, 100, y, 880, 170, 28); ctx.fill();
+      ctx.fillStyle = color; ctx.fillRect(130, y + 32, 12, 106);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#111827'; ctx.font = '800 46px system-ui'; ctx.fillText(title, 170, y + 76, 780);
+      ctx.fillStyle = '#4b5563'; ctx.font = '500 33px system-ui'; ctx.fillText(desc, 170, y + 128, 780);
+      ctx.restore();
+    }
+    function label(text, wx, wy, wz, dx, dy, k) {
+      if (k <= 0) return;
+      const p = ankle.localToWorld(v3(wx, wy, wz)).project(camera);
+      const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
+      ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+      ctx.font = '700 34px system-ui'; const w = ctx.measureText(text).width + 40;
+      const bx = clamp(x + dx - w / 2, 30, W - w - 30);
+      ctx.fillStyle = '#b91c1c'; drawRoundedRect(ctx, bx, y + dy - 30, w, 60, 16); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, bx + w / 2, y + dy + 12); ctx.restore();
+    }
+    function bigText(text, x, y, size, color, k) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y); ctx.scale(0.7 + 0.3 * k, 0.7 + 0.3 * k);
+      ctx.font = `900 ${size}px system-ui`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 16; ctx.strokeStyle = '#111827'; ctx.strokeText(text, 0, 0); ctx.fillStyle = color; ctx.fillText(text, 0, 0); ctx.restore();
+    }
+    function overlay(t, inLab) {
+      card(t, 0.2, 4.8, 'Keseleo? Jangan Diurut!', 'Niat menyembuhkan bisa memperparah cedera', '#dc2626');
+      card(t, 5.2, 9.5, '⚽ Sore di Lapangan Bola', 'Raka sedang menggiring bola', '#2563eb');
+      bigText('KREK!', 700, 760, 130, '#facc15', fade(t, 10.9, 11.15, 12.6, 13.2));
+      card(t, 14, 18.4, 'Nyeri & Mulai Bengkak', 'Tanda khas pergelangan kaki keseleo', '#ea580c');
+      card(t, 18.8, 23.1, '"Sini, diurut saja!"', 'Kebiasaan yang sering dilakukan', '#7c3aed');
+      bigText('✋ TUNGGU DULU!', 540, 620, 92, '#f87171', fade(t, 23.2, 23.5, 25.5, 25.8));
+      card(t, 26, 30.4, 'Ligamen Teregang / Robek', 'Ligamen: pita jaringan pengikat antartulang', '#0d9488');
+      card(t, 30.7, 35.4, 'Pembuluh Darah Kecil Pecah', 'Darah & cairan menumpuk: bengkak dan memar', '#be123c');
+      card(t, 35.7, 40.9, '❌ Jangan Diurut / Dipanaskan', 'Terutama pada 2-3 hari pertama', '#dc2626');
+      card(t, 41.1, 45.5, 'Cedera Bisa Makin Parah', 'Robekan melebar, pemulihan lebih lama', '#dc2626');
+      card(t, 45.8, 50.2, '1. Istirahatkan', 'Hentikan olahraga, jangan paksa menapak', '#16a34a');
+      card(t, 50.5, 55.8, '2. Kompres Es 15-20 Menit', 'Bungkus kain, ulangi tiap 2-3 jam', '#0284c7');
+      card(t, 56.1, 60.2, '3. Balut Perban Elastis', 'Pas, tidak membuat jari pucat atau kebas', '#b45309');
+      card(t, 60.5, 64.4, '4. Tinggikan Kaki', 'Posisikan di atas tinggi jantung', '#7c3aed');
+      card(t, 64.7, 70.7, '🏥 Segera ke Dokter Jika:', 'Ada salah satu tanda di bawah ini', '#dc2626');
+      ['Tidak bisa menapak 4 langkah', 'Bentuk kaki berubah', 'Mati rasa atau jari pucat'].forEach((s, i) => {
+        const k = fade(t, 65.6 + i * 1.1, 66 + i * 1.1, 70.4, 70.7);
+        if (k <= 0) return;
+        ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = '#7f1d1d'; drawRoundedRect(ctx, 140, 480 + i * 105, 800, 86, 20); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '700 38px system-ui'; ctx.textAlign = 'center'; ctx.fillText('⚠️ ' + s, 540, 536 + i * 105); ctx.restore();
+      });
+      card(t, 71, 75.5, 'Diistirahatkan, Bukan Diurut', 'Istirahat • Es • Balut • Tinggikan', '#16a34a');
+      card(t, 75.6, 80.5, '👉 Follow untuk Tips Sehat', 'Simpan & bagikan ke teman olahragamu', '#2563eb');
+      if (inLab) {
+        label('Ligamen robek', 0, 0.97, 0.38, 230, -250, fade(t, 28.2, 28.6, 35.2, 35.5));
+        label('Perdarahan', 0.2, 0.9, 0.45, 190, 230, fade(t, 31.2, 31.6, 35.2, 35.5));
+        label('Bengkak bertambah', -0.2, 0.85, 0.55, -150, -330, fade(t, 38, 38.5, 45.2, 45.5));
+        const h = fade(t, 61.6, 62.2, 64.2, 64.5);
+        if (h > 0) {
+          const y = (-v3(LAB, 1.0, 0).project(camera).y * 0.5 + 0.5) * H + 20;
+          ctx.save(); ctx.globalAlpha = h; ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 6; ctx.setLineDash([22, 16]);
+          ctx.beginPath(); ctx.moveTo(60, y); ctx.lineTo(1020, y); ctx.stroke();
+          ctx.fillStyle = '#fecaca'; ctx.font = '700 36px system-ui'; ctx.textAlign = 'left'; ctx.fillText('❤️ Tinggi jantung', 70, y + 52); ctx.restore();
+        }
+      }
+      const wm = inLab ? wmLight : wmDark;
+      if (wm.complete && wm.naturalWidth) ctx.drawImage(wm, 50, 100, 74 * (wm.naturalWidth / wm.naturalHeight), 74);
+    }
+
+    const BG_DAY = skyTex, BG_LAB = new THREE.Color(0x0d1527);
+    function render(t) {
+      const inLab = cameraAt(t);
+      court.visible = !inLab; lab.visible = inLab;
+      scene.background = inLab ? BG_LAB : BG_DAY;
+      if (inLab) poseAnkle(t); else poseCourt(t);
+      sun.position.set((inLab ? LAB : 0) + 4, 9, 7); sun.target.position.set(inLab ? LAB : 0, 0, 0); sun.target.updateMatrixWorld();
+      renderer.render(scene, camera);
+      ctx.drawImage(gl, 0, 0);
+      overlay(t, inLab);
+      drawSubtitles(ctx, SPRAIN_SUBTITLES, t, W, H);
+    }
+
+    // ---------------- audio: voiceover + efek suara ----------------
+    const vo = new Audio('/assets/audio/sprain-voiceover.mp3');
+    let hasVo = false, actx = null, bus, dest, noise;
+    vo.addEventListener('canplaythrough', () => { hasVo = true; $('statusBox').textContent = 'Siap! Voiceover terpasang.'; }, { once: true });
+    function initAudio() {
+      if (actx) { actx.resume(); return; }
+      actx = new AudioContext();
+      dest = actx.createMediaStreamDestination();
+      bus = actx.createGain(); bus.gain.value = 0.6; bus.connect(actx.destination); bus.connect(dest);
+      const src = actx.createMediaElementSource(vo); src.connect(actx.destination); src.connect(dest);
+      noise = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      noise.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    }
+    function burst(freq, dur, vol, type = 'bandpass', delay = 0) {
+      const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), at = actx.currentTime + delay;
+      s.buffer = noise; f.type = type; f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      s.connect(f).connect(g).connect(bus); s.start(at); s.stop(at + dur);
+    }
+    function tone(freq, dur, vol, to = freq) {
+      const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime;
+      o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(to, at + dur);
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(bus); o.start(at); o.stop(at + dur);
+    }
+    const whoosh = () => burst(700, 0.5, 0.25, 'lowpass');
+    const pop = () => tone(700, 0.18, 0.18, 1000);
+    const step = () => burst(220, 0.12, 0.5, 'lowpass');
+    const crack = () => { burst(2400, 0.07, 1); burst(1500, 0.12, 0.8, 'bandpass', 0.07); tone(160, 0.35, 0.5, 50); };
+    const squish = () => burst(420, 0.25, 0.35);
+    const ouch = () => tone(190, 0.4, 0.2, 110);
+    const EVENTS = [
+      ...[5.2, 5.75, 6.3, 6.85, 7.4, 7.95, 8.5, 9.05].map((t) => [t, step]),
+      [4.8, whoosh], [9.8, whoosh], [10.95, crack], [12.7, step], [11.6, ouch], [23.2, () => tone(240, 0.45, 0.35, 120)],
+      [25.8, whoosh], [27.8, crack], [45.6, whoosh], [45.9, pop], [50.5, pop], [51.9, () => burst(5000, 0.5, 0.2, 'highpass')],
+      ...[56.3, 56.9, 57.5, 58.1, 58.7].map((t) => [t, () => burst(1300, 0.35, 0.2)]),
+      [60.6, whoosh], [65.6, pop], [66.7, pop], [67.8, pop], [70.8, whoosh], [75.7, pop],
+      ...[0.6, 1.17, 1.74, 2.31, 2.88, 3.45, 4.02, 35.8, 36.9, 38, 39.1, 40.2, 41.3, 42.4, 43.5, 44.6].map((t) => [t, squish]),
+      ...[30.9, 31.8, 32.7, 33.6, 34.5].map((t) => [t, () => tone(70, 0.25, 0.5, 45)]),
+    ];
+
+    // ---------------- loop & kontrol ----------------
+    let time = Number(params.get('t')) || 0, prev = time, playing = !params.has('t'), last = performance.now(), recorder = null, prog = null;
+    const playVo = () => { if (hasVo && time < vo.duration) { vo.currentTime = time; vo.play().catch(() => {}); } };
+    function seek(t) { time = prev = t; if (playing) playVo(); else vo.pause(); }
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (playing) {
+        time = hasVo && !vo.paused && !vo.ended ? vo.currentTime : time + dt;
+        const from = prev < 0 ? -1 : toScene(prev), to = toScene(time);
+        if (actx) EVENTS.forEach(([at, fn]) => { if (at > from && at <= to) fn(); });
+        prev = time;
+        if (time >= DURATION) { if (recorder) { recorder.stop(); recorder = null; playing = false; vo.pause(); time = DURATION; } else { seek(0); prev = -1; } }
+      }
+      render(toScene(time));
+      $('scrubber').value = time; $('timeLabel').textContent = `${time.toFixed(2)}s / ${DURATION}s`;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    $('playBtn').onclick = () => { initAudio(); playing = !playing; $('playBtn').textContent = playing ? 'Pause' : 'Play'; seek(time); };
+    $('restartBtn').onclick = () => { initAudio(); playing = true; $('playBtn').textContent = 'Pause'; seek(0); prev = -1; };
+    $('scrubber').oninput = (e) => seek(Number(e.target.value));
+    comp.onclick = () => { initAudio(); seek(time); };
+    $('recordBtn').onclick = () => {
+      if (recorder) return;
+      initAudio(); playing = true; seek(0); prev = -1;
+      const stream = new MediaStream([...comp.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      const mime = recMime(true), name = 'keseleo-jangan-diurut-3d.' + REC_EXT, chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      prog = startRecordProgress({ anchor: $('statusBox'), duration: DURATION, fileName: name, getTime: () => time });
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.onstop = () => {
+        prog.finishing();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = name; a.click();
+        prog.done();
+      };
+      recorder.start(250);
+    };
+  </script>
+</body>
+</html>

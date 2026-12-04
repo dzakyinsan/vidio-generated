@@ -168,7 +168,7 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { startRecordProgress } from '/src/engine/recordProgress.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
     import { drawSubtitles } from '/src/engine/subtitle.js';
     import { ASPHALT_POTHOLE_SUBTITLES } from '/src/scenes/asphaltPotholeSubtitles.js';
     import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp, progress } from '/src/engine/math.js';
@@ -882,10 +882,10 @@
       currentTime = 0;
       isPlaying = true;
       statusBox.textContent = `Merekam video 3D real-time (${DURATION} detik)... jangan tutup/ganti tab.`;
-      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'jalan-aspal-berlubang-3d.webm' });
+      const prog = startRecordProgress({ anchor: statusBox, duration: DURATION, fileName: 'jalan-aspal-berlubang-3d.' + REC_EXT });
 
       const stream = compCanvas.captureStream(30);
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const mime = recMime(false);
       const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
@@ -895,10 +895,10 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'jalan-aspal-berlubang-3d.webm';
+        a.download = 'jalan-aspal-berlubang-3d.' + REC_EXT;
         a.click();
         recordBtn.disabled = false;
-        statusBox.textContent = 'Selesai! File jalan-aspal-berlubang-3d.webm terunduh.';
+        statusBox.textContent = `Selesai! File jalan-aspal-berlubang-3d.${REC_EXT} terunduh.`;
         prog.done();
       };
       rec.start();

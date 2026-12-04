@@ -1,0 +1,24 @@
+SCRIPT VOICEOVER - APINYA SUDAH PADAM, KOK ASAPNYA MASIH KELUAR? (durasi suara terpasang: 94,2 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/gambut-voiceover.mp3
+
+--- SIAP PASTE ---
+Apinya sudah padam, tapi kenapa asapnya masih keluar dari tanah? <break time="0.4s" />
+Inilah lahan gambut. Kebakarannya bisa bertahan berbulan-bulan. <break time="0.4s" />
+Gambut adalah sisa daun, kayu, dan akar yang tidak membusuk sempurna. <break time="0.4s" />
+Karena terus terendam air, sisanya menumpuk selama ribuan tahun. <break time="0.4s" />
+Saat basah, gambut seperti spons raksasa yang sulit terbakar. <break time="0.4s" />
+Tapi ketika kanal digali, airnya mengalir keluar dan gambut mengering. <break time="0.4s" />
+Gambut kering berubah menjadi tumpukan bahan bakar yang tebal. <break time="0.4s" />
+Api masuk ke dalam tanah, lalu membara pelan tanpa nyala. <break time="0.4s" />
+Oksigennya sedikit, tapi panasnya terperangkap, sehingga bara terus hidup. <break time="0.4s" />
+Disiram dari atas, permukaannya tampak padam, tapi bara di bawah masih menyala. <break time="0.4s" />
+Bara bisa merambat diam-diam, lalu muncul lagi di tempat lain. <break time="0.4s" />
+Kuncinya, jaga gambut tetap basah dengan sekat kanal dan sumur bor. <break time="0.4s" />
+Cara membuat sekat kanal. Pertama, tancapkan tiang kayu yang kuat di dalam kanal. <break time="0.4s" />
+Kedua, susun dua dinding papan, lapisi kain kedap, lalu isi karung tanah. <break time="0.4s" />
+Ketiga, sisakan celah pelimpah, supaya air berlebih lewat dan sekat tidak jebol. <break time="0.4s" />
+Air pun tertahan, muka air tanah naik, dan gambut kembali basah. <break time="0.4s" />
+Lalu sumur bor. Tanah dibor sampai menemukan sumber air, kemudian dipasang pipa. <break time="0.4s" />
+Saat kemarau atau muncul api, air dipompa untuk membasahi gambut dan mematikan bara. <break time="0.4s" />
+Jangan membakar lahan. Segera laporkan kalau melihat asap. <break time="0.4s" />
+Follow untuk fakta menarik lainnya!

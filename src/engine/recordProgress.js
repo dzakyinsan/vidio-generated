@@ -9,6 +9,16 @@
  * UI disisipkan di panel samping (bukan di canvas), jadi tidak ikut terekam ke video.
  */
 
+// Format rekaman: utamakan MP4 (H.264 + AAC), WebM hanya bila browser tidak mendukung MP4.
+function pickMime(hasAudio) {
+  const list = hasAudio
+    ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+    : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  return list.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+}
+export const recMime = pickMime;
+export const REC_EXT = pickMime(true).startsWith('video/mp4') ? 'mp4' : 'webm';
+
 const STYLE_ID = 'rec-progress-style';
 
 function injectStyle() {

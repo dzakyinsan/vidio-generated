@@ -1,0 +1,18 @@
+SCRIPT VOICEOVER - MITOS: MAKIN BANYAK KERINGAT, MAKIN BANYAK LEMAK TERBAKAR (target sekitar 60 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/keringat-voiceover.mp3
+
+--- SIAP PASTE ---
+Lari siang bolong pakai jaket tebal. Biar lemaknya cepat luntur, katanya! <break time="0.4s" />
+Doni percaya, makin banyak keringat, makin banyak lemak yang terbakar. <break time="0.4s" />
+Selesai lari, timbangannya turun satu kilo. Berhasil? <break time="0.4s" />
+Eits, itu mitos! <break time="0.4s" />
+Keringat adalah cara tubuh mendinginkan diri, bukan lemak yang meleleh. <break time="0.4s" />
+Yang hilang sebagian besar air, dan akan kembali setelah kamu minum. <break time="0.4s" />
+Jaket tebal membuat panas terperangkap. Risikonya dehidrasi, bahkan heat stroke. <break time="0.4s" />
+Lalu lemak keluar lewat mana? Sebagian besar lewat napas, sebagai karbon dioksida! <break time="0.4s" />
+Cara yang benar: pertama, makan sedikit di bawah kebutuhan, perbanyak sayur dan protein. <break time="0.4s" />
+Kedua, olahraga sedang minimal seratus lima puluh menit seminggu. <break time="0.4s" />
+Ketiga, latihan kekuatan otot dua kali seminggu. <break time="0.4s" />
+Keempat, tidur cukup dan kurangi minuman manis. <break time="0.4s" />
+Turun pelan, sekitar setengah kilo seminggu, lebih mudah dipertahankan. <break time="0.4s" />
+Ingat, yang dibakar itu lemak, bukan diperas keringatnya!

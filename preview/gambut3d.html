@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Api Gambut - 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; gap: 28px; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .stage canvas { height: 94vh; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; }
+    .panel { width: 320px; display: flex; flex-direction: column; gap: 12px; background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 18px; }
+    h1 { font-size: 18px; } .meta { font-size: 12px; color: #94a3b8; }
+    .controls { display: flex; gap: 8px; }
+    button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .controls button { flex: 1; } button.export { background: #16a34a; }
+    input[type=range] { width: 100%; accent-color: #ef4444; }
+    .status-box { font-size: 12px; background: #0b1120; border-radius: 8px; padding: 9px; color: #94a3b8; }
+  </style>
+  <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+  <div class="stage"><canvas id="compositeCanvas" width="1080" height="1920"></canvas></div>
+  <div class="panel">
+    <h1>Apinya Sudah Padam, Kok Asapnya Masih Keluar?</h1>
+    <p class="meta">Pemeran: Pak Jaya. Cara kerja gambut dan kenapa kebakarannya lama sekali.</p>
+    <div class="controls"><button id="playBtn">Pause</button><button id="restartBtn">Restart</button></div>
+    <input id="scrubber" type="range" min="0" max="94.7" step="0.01" value="0" />
+    <div class="meta" id="timeLabel"></div>
+    <button id="recordBtn" class="export">Rekam & Download Video 3D</button>
+    <div class="status-box" id="statusBox">Voiceover: assets/audio/gambut-voiceover.mp3</div>
+    <select onchange="if (this.value) location.href = this.value;">
+      <option value="/preview/gambut3d.html" selected>🔥 3D Api Gambut</option>
+      <option value="/preview/minumes3d.html">🧊 3D Mitos Minum Es</option>
+      <option value="/preview/keringat3d.html">💧 3D Mitos Keringat</option>
+      <option value="/preview/sprain3d.html">🦶 3D Keseleo</option>
+      <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke</option>
+      <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi</option>
+      <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+      <option value="/preview/ev3d.html">🚗 3D Mobil Listrik</option>
+      <option value="/preview/tile3d.html">🏠 3D Lantai Popping</option>
+      <option value="/preview/road3d.html">🛣️ 3D Jalan Berlubang</option>
+    </select>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { drawSubtitles } from '/src/engine/subtitle.js';
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
+    import { GAMBUT_SUBTITLES } from '/src/scenes/gambutSubtitles.js';
+
+    const W = 1080, H = 1920, LAB = 40;
+    const DURATION = 94.7;   // panjang video mengikuti voiceover; adegan dirancang 0-106 detik
+    // Peta [waktu audio, waktu adegan]; agar tiap kalimat adegan jatuh tepat saat diucapkan.
+    const WARP = [[0,0],[0.1,0.2],[4.12,4.8],[4.66,5],[8.74,9.4],[9.3,9.6],[13.78,14.8],[14.28,15],[17.94,20],[18.48,20.2],[22.26,24.8],[22.76,25],[27.06,30],[27.62,30.2],[30.7,34.8],[31.24,35],[34.8,40],[35.38,40.2],[40.16,45.2],[40.78,45.4],[45.9,50.6],[46.48,50.8],[49.94,56],[50.48,56.2],[54.62,61.4],[55.28,61.6],[60.4,67.4],[60.92,67.6],[65.82,73.4],[66.36,73.6],[71.38,79.4],[71.86,79.6],[75.98,84.6],[76.48,84.8],[82.12,91.2],[82.62,91.4],[87.82,97],[88.3,97.2],[91.62,102],[92.22,102.2],[93.94,105.4],[94.7,106]];
+    function toScene(a) {
+      let i = 0; while (i < WARP.length - 2 && a > WARP[i + 1][0]) i++;
+      const [a0, s0] = WARP[i], [a1, s1] = WARP[i + 1];
+      return s0 + Math.min(1, Math.max(0, (a - a0) / (a1 - a0 || 1))) * (s1 - s0);
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const fade = (t, a, b, c, d) => progress(t, a, b) * (1 - progress(t, c, d));
+
+    // ---------------- renderer ----------------
+    const gl = document.createElement('canvas'); gl.width = W; gl.height = H;
+    const renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 200);
+    scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+    scene.add(new THREE.HemisphereLight(0xfff4e0, 0x44503a, 1.1));
+    const sun = new THREE.DirectionalLight(0xffe2b8, 2.2);
+    sun.position.set(4, 9, 7); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    scene.add(sun);
+
+    const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+    function mesh(geo, m, parent, x = 0, y = 0, z = 0) {
+      const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o;
+    }
+    // kapsul dari titik a ke titik b
+    function bone(parent, a, b, r, m) {
+      const va = v3(...a), vb = v3(...b), d = vb.clone().sub(va);
+      const o = mesh(new THREE.CapsuleGeometry(r, d.length(), 8, 14), m, parent);
+      o.position.copy(va).addScaledVector(d, 0.5);
+      o.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
+      return o;
+    }
+    const tube = (parent, pts, r, m) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p))), 32, r, 10), m, parent);
+
+    // ---------------- lapangan rumput, gawang, pepohonan, langit biru ----------------
+    function canvasTex(w, h, draw) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+    }
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const skyTex = canvasTex(540, 960, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h * 0.55);
+      gr.addColorStop(0, '#0657b5'); gr.addColorStop(0.55, '#2f8fe0'); gr.addColorStop(1, '#b9e1fa');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (const [cx, cy, sx, sy, n] of [[300, 30, 30, 50, 60], [40, 150, 60, 20, 70], [110, 210, 35, 12, 35], [270, 245, 80, 8, 40], [470, 265, 70, 25, 80], [400, 300, 60, 10, 40], [60, 320, 80, 10, 40]]) {
+        for (let i = 0; i < n; i++) {
+          const x = cx + (rnd() - 0.5) * sx * 2, y = cy + (rnd() - 0.5) * sy * 1.4, r = 5 + rnd() * 13;
+          const p = g.createRadialGradient(x, y, 0, x, y, r);
+          p.addColorStop(0, 'rgba(255,255,255,0.4)'); p.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = p; g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      }
+    });
+    function makePerson(shirt, pants, hairColor) {
+      const g = new THREE.Group();
+      const skin = mat(0xf0c098, 0.55), sh = mat(shirt, 0.75), pa = mat(pants, 0.85), hair = mat(hairColor, 0.75);
+      mesh(new THREE.CapsuleGeometry(0.27, 0.36, 10, 16), sh, g, 0, 1.02, 0);
+      const legs = [-1, 1].map((s) => {
+        const hip = new THREE.Group(); hip.position.set(0.14 * s, 0.74, 0); g.add(hip);
+        bone(hip, [0, 0, 0], [0, -0.32, 0], 0.1, pa);
+        bone(hip, [0, -0.34, 0], [0, -0.62, 0], 0.075, skin);
+        const foot = new THREE.Group(); foot.position.set(0, -0.66, 0); hip.add(foot);
+        bone(foot, [0, 0, 0], [0, 0, 0.17], 0.085, mat(0xea7a2f, 0.45));
+        return { hip, foot };
+      });
+      const arms = [-1, 1].map((s) => {
+        const p = new THREE.Group(); p.position.set(0.32 * s, 1.24, 0); g.add(p);
+        bone(p, [0.02 * s, -0.03, 0], [0.07 * s, -0.42, 0.03], 0.068, skin);
+        mesh(new THREE.SphereGeometry(0.082, 12, 12), skin, p, 0.08 * s, -0.46, 0.04);
+        return p;
+      });
+      const head = new THREE.Group(); head.position.y = 1.65; g.add(head);
+      mesh(new THREE.SphereGeometry(0.31, 28, 22), skin, head);
+      const cap = mesh(new THREE.SphereGeometry(0.327, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, head, 0, 0.03, -0.02); cap.rotation.x = -0.52;
+      mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0xdf9f78), head, 0, -0.04, 0.31);
+      const brows = [-0.11, 0.11].map((x) => {
+        const eye = mesh(new THREE.SphereGeometry(0.062, 16, 14), mat(0xffffff, 0.2), head, x, 0.03, 0.265); eye.scale.set(1, 1.15, 0.55);
+        mesh(new THREE.SphereGeometry(0.036, 12, 10), mat(0x3b2412, 0.2), head, x, 0.025, 0.295);
+        mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), head, x + 0.014, 0.045, 0.332);
+        const b = bone(head, [x - 0.045, 0.135, 0.29], [x + 0.045, 0.135, 0.29], 0.012, hair); return b;
+      });
+      const smile = mesh(new THREE.TorusGeometry(0.065, 0.013, 8, 16, Math.PI), mat(0xb4534b), head, 0, -0.11, 0.29); smile.rotation.z = Math.PI;
+      const ouch = mesh(new THREE.SphereGeometry(0.045, 12, 10), mat(0x7a2a2a), head, 0, -0.14, 0.275); ouch.scale.set(1, 1.1, 0.4);
+      return { g, legs, arms, head, brows, smile, ouch };
+    }
+    // ---------------- tekstur: asap, bara, gambut, tanah ----------------
+    const glowTex = (inner, outer) => canvasTex(128, 128, (g) => { const p = g.createRadialGradient(64, 64, 4, 64, 64, 64); p.addColorStop(0, inner); p.addColorStop(1, outer); g.fillStyle = p; g.fillRect(0, 0, 128, 128); });
+    const smokeTex = glowTex('rgba(215,215,215,0.85)', 'rgba(150,150,150,0)');
+    const emberTex = glowTex('rgba(255,170,50,0.95)', 'rgba(255,60,0,0)');
+    const sprite = (tex, parent, additive = false) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending })); parent.add(s); return s; };
+    function makeSmoke(parent, x, y, z, n = 14, size = 1, rise = 2.6) {
+      const list = Array.from({ length: n }, () => sprite(smokeTex, parent));
+      return (t, k) => list.forEach((s, i) => {
+        const u = (t * 0.28 + i / n) % 1;
+        s.visible = k > 0.01;
+        s.position.set(x + Math.sin(i * 2.7 + t * 0.7) * 0.25 * u * size + u * 0.5 * size, y + u * rise, z + Math.cos(i * 1.9) * 0.15);
+        s.scale.setScalar((0.25 + u * 1.15) * size);
+        s.material.opacity = k * Math.min(1, u * 5) * (1 - u) * 0.9;
+      });
+    }
+    function makeFlame(parent, x, y, z) {
+      const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
+      const cones = [[0, 0.7, 0xff6a00], [-0.22, 0.48, 0xff3d00], [0.22, 0.52, 0xff8f00], [0.02, 0.4, 0xffd54a]].map(([dx, h, c], i) => {
+        const o = mesh(new THREE.ConeGeometry(0.17, h, 10), new THREE.MeshBasicMaterial({ color: c }), g, dx, h / 2, i === 3 ? 0.14 : 0); o.castShadow = false; return o;
+      });
+      return (t, k) => { g.visible = k > 0.01; g.scale.setScalar(k); cones.forEach((c, i) => { c.scale.y = 1 + Math.sin(t * 13 + i * 2) * 0.22; c.rotation.z = Math.sin(t * 8 + i) * 0.1; }); };
+    }
+    function tree(parent, x, z, s = 1) {
+      const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); parent.add(g);
+      const trunk = mat(0x4a3322, 0.95), leaf = mat(0x2f8a2a, 0.9);
+      bone(g, [0, 0, 0], [0, 1.25, 0], 0.09, trunk); bone(g, [0, 0.8, 0], [0.3, 1.2, 0], 0.04, trunk); bone(g, [0, 0.95, 0], [-0.28, 1.35, 0], 0.035, trunk);
+      const crown = new THREE.Group(); g.add(crown);
+      [[0, 1.55, 0, 0.42], [0.32, 1.3, 0, 0.3], [-0.3, 1.42, 0, 0.3]].forEach(([a, b, c, r]) => mesh(new THREE.IcosahedronGeometry(r, 1), leaf, crown, a, b, c));
+      return { crown, trunk, leaf };
+    }
+
+    // ---------------- permukaan lahan ----------------
+    const hazeTex = canvasTex(540, 960, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h * 0.55); gr.addColorStop(0, '#6f6a66'); gr.addColorStop(0.6, '#b99a7c'); gr.addColorStop(1, '#e8c9a0'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+    const soilTex = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 7000; i++) { const v = 60 + rnd() * 170; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 6, 1 + rnd() * 3); }
+    });
+    soilTex.wrapS = soilTex.wrapT = THREE.RepeatWrapping; soilTex.repeat.set(26, 26);
+    const court = new THREE.Group(); scene.add(court);
+    const groundM = mat(0x4a3a30, 1, { map: soilTex, envMapIntensity: 0.2 });
+    const floor = mesh(new THREE.PlaneGeometry(160, 160), groundM, court); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+    const trees = [[-2.3, -3.5, 1.3], [2.4, -3, 1.5], [-4.2, -7, 1.7], [0.6, -8, 1.4], [4.6, -7.5, 1.8], [-1.6, -13, 2], [3, -14, 2.1], [-6.5, -14, 2.2], [7, -13, 2]].map((a) => tree(court, ...a));
+    const rocks = new THREE.Group(); court.add(rocks);
+    for (let i = 0; i < 70; i++) { const o = mesh(new THREE.DodecahedronGeometry(0.05 + rnd() * 0.1), mat(0x1c1512, 1), rocks, (rnd() - 0.5) * 9, 0.03, 2.5 - rnd() * 8); o.rotation.set(rnd() * 3, rnd() * 3, 0); }
+    const surfSmoke = [[1.0, -0.2, 1], [-1.3, -1.4, 1.1], [2.0, -4.5, 1.6], [-2.8, -5.5, 1.7], [0.2, -10, 2.4], [-5, -11, 2.6], [5.5, -10, 2.5]].map(([x, z, s]) => makeSmoke(court, x, 0.05, z, 14, s, 2.4 * s));
+    const farSmoke = makeSmoke(court, 2.2, 0.05, -5, 16, 1.5, 4);
+    const cracks = [[1.0, -0.2], [-1.3, -1.4], [2.0, -4.5]].map(([x, z]) => { const s = sprite(emberTex, court, true); s.position.set(x, 0.06, z); return s; });
+
+    function makeJaya() {
+      const p = makePerson(0xe8a317, 0x33415c, 0x1c120c);
+      const hm = mat(0xd32f2f, 0.35);
+      mesh(new THREE.SphereGeometry(0.35, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.45), hm, p.head, 0, 0.06, -0.01);
+      const brim = mesh(new THREE.TorusGeometry(0.335, 0.032, 8, 28), hm, p.head, 0, 0.115, -0.01); brim.rotation.x = Math.PI / 2;
+      mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.09, 20), mat(0xe9eef2, 0.4), p.g, 0, 1.0, 0);
+      return p;
+    }
+    const jaya = makeJaya(); court.add(jaya.g);
+    const phone = mesh(new THREE.BoxGeometry(0.12, 0.22, 0.04), mat(0x111827, 0.3), jaya.arms[1], 0.09, -0.5, 0.08);
+    const hose = new THREE.Group(); jaya.g.add(hose);
+    tube(hose, [[0.1, 0.82, 0.5], [0.35, 0.3, 0.3], [0.9, 0.05, 0], [1.9, 0.05, 0.6], [3.5, 0.05, 0.4]], 0.045, mat(0xc62828, 0.6));
+    bone(hose, [0.1, 0.82, 0.5], [0.12, 0.76, 0.82], 0.055, mat(0xb0bec5, 0.3, { metalness: 0.7 }));
+    const spray = Array.from({ length: 26 }, () => mesh(new THREE.SphereGeometry(0.035, 8, 8), mat(0x9ed8ff, 0.1, { emissive: 0x1a5f8a }), hose));
+    // ---------------- potongan tanah gambut ----------------
+    const lab = new THREE.Group(); lab.position.x = LAB; scene.add(lab);
+    const peatTex = canvasTex(768, 640, (g, w, h) => {
+      g.fillStyle = '#9a7a60'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2600; i++) {
+        const x = rnd() * w, y = rnd() * h, a = (rnd() - 0.5) * 1.1, l = 8 + rnd() * 34;
+        g.strokeStyle = ['#5a3b28', '#c29a74', '#734d33', '#43291a', '#a87c55'][i % 5]; g.lineWidth = 1.5 + rnd() * 4;
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y + (rnd() - 0.5) * 12, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      }
+      for (let i = 0; i < 70; i++) { g.save(); g.translate(rnd() * w, rnd() * h); g.rotate(rnd() * 3); g.fillStyle = ['#8f6a2c', '#6d7a34', '#a5632f'][i % 3]; g.beginPath(); g.ellipse(0, 0, 17, 8, 0, 0, 7); g.fill(); g.strokeStyle = '#2e1c10'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-17, 0); g.lineTo(17, 0); g.stroke(); g.restore(); }
+    });
+    const peatM = mat(0x8a6a55, 1, { map: peatTex, envMapIntensity: 0.2 });
+    const clayM = mat(0x7d8591, 1, { map: soilTex, envMapIntensity: 0.2 });
+    const topM = mat(0x3f8f2a, 0.95);
+    const block = (x1, x2, y1, y2, m, d = 2.4) => { const o = mesh(new THREE.BoxGeometry(x2 - x1, y2 - y1, d), m, lab, (x1 + x2) / 2, (y1 + y2) / 2, 0); o.receiveShadow = true; o.castShadow = false; return o; };
+    block(-2.9, 2.9, 0, 0.7, clayM);
+    block(-2.9, 1.35, 0.7, 3.8, peatM); block(1.35, 2.25, 0.7, 2.3, peatM); block(2.25, 2.9, 0.7, 3.8, peatM);
+    block(-2.9, 1.35, 3.8, 3.95, topM); block(2.25, 2.9, 3.8, 3.95, topM);
+    const labTrees = [[-2.35, -0.3, 0.75], [-1.2, -0.6, 0.6], [0.1, -0.5, 0.8], [0.9, -0.2, 0.5], [2.62, -0.4, 0.55]].map(([x, z, s]) => { const tr = tree(lab, x, z, s); tr.crown.parent.position.y = 3.95; return tr; });
+    // air di dalam gambut (muka air tanah) dan di kanal
+    const waterM = () => new THREE.MeshBasicMaterial({ color: 0x0066dd, transparent: true, opacity: 0.4, toneMapped: false, depthWrite: false });
+    const table = [[-2.9, 1.35], [2.25, 2.9], [1.35, 2.25]].map(([a, b]) => {
+      const f = mesh(new THREE.PlaneGeometry(b - a, 1), waterM(), lab, (a + b) / 2, 1, 1.215); f.castShadow = false;
+      const l = mesh(new THREE.BoxGeometry(b - a, 0.045, 0.02), new THREE.MeshBasicMaterial({ color: 0xbfe6ff }), lab, (a + b) / 2, 1, 1.225); l.castShadow = false;
+      return { f, l, canal: a === 1.35 };
+    });
+    const canalW = mesh(new THREE.BoxGeometry(0.88, 1, 2.38), new THREE.MeshStandardMaterial({ color: 0x2b8fd6, roughness: 0.15, transparent: true, opacity: 0.8 }), lab, 1.8, 2.8, 0); canalW.castShadow = false;
+    const flow = Array.from({ length: 22 }, () => mesh(new THREE.SphereGeometry(0.07, 10, 8), mat(0x6fc6ff, 0.15, { emissive: 0x145a8c }), lab));
+    const bubbles = Array.from({ length: 60 }, () => { const o = mesh(new THREE.SphereGeometry(0.045, 8, 8), mat(0xbfe8ff, 0.1, { emissive: 0x2f7fb5, transparent: true, opacity: 0.85 }), lab, -2.75 + rnd() * 3.95, 0.85 + rnd() * 2.8, 1.23); o.castShadow = false; return o; });
+    // sekat kanal dan sumur bor
+    const dam = new THREE.Group(); lab.add(dam);
+    for (let i = 0; i < 6; i++) { const o = mesh(new THREE.BoxGeometry(0.92, 0.24, 0.16), mat(i % 2 ? 0xc08a4e : 0xa9743c, 0.8), dam, 1.8, 2.43 + i * 0.255, 1.3); o.receiveShadow = true; }
+    [1.45, 2.15].forEach((x) => bone(dam, [x, 2.2, 1.42], [x, 4.15, 1.42], 0.06, mat(0x6d4520, 0.9)));
+    const well = new THREE.Group(); lab.add(well);
+    const steel = mat(0xcfd8dc, 0.3, { metalness: 0.6 });
+    bone(well, [-2.2, 1.0, 1.3], [-2.2, 4.55, 1.3], 0.065, steel); bone(well, [-2.2, 4.55, 1.3], [-1.9, 4.55, 1.3], 0.065, steel);
+    mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.28, 16), mat(0x1976d2, 0.4), well, -2.2, 4.1, 1.3);
+    const wellDrops = Array.from({ length: 30 }, () => mesh(new THREE.SphereGeometry(0.045, 8, 8), mat(0x9ed8ff, 0.1, { emissive: 0x1a6f9f }), well));
+    // bara: [x, y, waktu mulai]
+    const EMBERS = [[-0.5, 3.75, 35.3], [-0.55, 3.45, 35.9], [-0.7, 3.12, 36.6], [-0.45, 2.85, 37.3], [-0.75, 2.55, 38.0], [-0.35, 2.45, 38.8], [-1.05, 2.3, 39.6], [0.0, 2.2, 40.6], [-0.7, 2.05, 41.6], [0.35, 2.4, 43.0], [-1.35, 2.55, 44.2], [0.65, 2.1, 47.2],
+      [-1.65, 2.3, 51.1], [-1.95, 2.65, 52.0], [-2.1, 3.05, 52.8], [-2.05, 3.45, 53.5], [-2.0, 3.75, 54.1]];
+    const embers = EMBERS.map(([x, y, at], i) => {
+      const core = mesh(new THREE.IcosahedronGeometry(0.13 + (i % 3) * 0.03, 1), new THREE.MeshBasicMaterial({ color: i % 3 ? 0xe03a00 : 0xff8a00, toneMapped: false }), lab, x, y, 1.2); core.castShadow = false; core.scale.z = 0.35;
+      const glow = sprite(emberTex, lab, true); glow.position.set(x, y, 1.35);
+      return { core, glow, at, i };
+    });
+    const topFlame = makeFlame(lab, -0.5, 3.95, 0.9), newFlame = makeFlame(lab, -2.0, 3.95, 0.9);
+    const smokeA = makeSmoke(lab, -0.5, 4.0, 0.8, 14, 0.8, 2.2), smokeB = makeSmoke(lab, -2.0, 4.0, 0.8, 14, 0.75, 2.1);
+    // helikopter pemadam
+    const heli = new THREE.Group(); lab.add(heli);
+    const hr = mat(0xe53935, 0.35);
+    const hb = mesh(new THREE.SphereGeometry(0.38, 22, 16), hr, heli); hb.scale.set(1.35, 0.9, 0.9);
+    mesh(new THREE.SphereGeometry(0.24, 18, 14), mat(0x9ed8ff, 0.1, { metalness: 0.4 }), heli, -0.33, 0.04, 0.12);
+    bone(heli, [0.4, 0.05, 0], [1.2, 0.18, 0], 0.07, hr); mesh(new THREE.BoxGeometry(0.07, 0.42, 0.04), hr, heli, 1.25, 0.24, 0);
+    bone(heli, [0, 0.35, 0], [0, 0.5, 0], 0.04, mat(0x263238));
+    const rotor = mesh(new THREE.BoxGeometry(2.1, 0.03, 0.13), mat(0x37474f, 0.4), heli, 0, 0.52, 0);
+    [-0.28, 0.28].forEach((z) => bone(heli, [-0.35, -0.45, z], [0.35, -0.45, z], 0.03, mat(0x37474f)));
+    const bomb = Array.from({ length: 70 }, () => mesh(new THREE.SphereGeometry(0.05, 8, 8), mat(0x9ed8ff, 0.1, { emissive: 0x1a6f9f }), lab));
+    // ---------------- animasi ----------------
+    function poseSurface(t) {
+      const end = t >= 97.2, report = t >= 97.2 && t < 102.1;
+      groundM.color.setHex(end ? 0x6f8f3a : 0x4a3a30); rocks.visible = !end;
+      trees.forEach((tr) => { tr.crown.visible = end; });
+      surfSmoke.forEach((f, i) => f(t + i, end ? 0 : t < 5 ? (i < 2 ? progress(t, 1.8, 3) : progress(t, 3.2, 4.8)) : 1));
+      farSmoke(t, report ? 1 : 0);
+      cracks.forEach((c, i) => { c.visible = !end; const k = progress(t, 2.4, 3.2); c.scale.set((0.7 + 0.15 * Math.sin(t * 7 + i)) * k, 0.3 * k, 1); });
+      const j = jaya; j.legs.forEach((l) => l.hip.rotation.set(0, 0, 0)); j.arms.forEach((a) => a.rotation.set(0, 0, 0)); j.head.rotation.set(0, 0, 0);
+      hose.visible = !end; phone.visible = report;
+      let worry = false;
+      if (t < 12) {
+        j.g.position.set(-0.55, 0, 0.3); j.g.rotation.y = 0.45;
+        const look = progress(t, 2.2, 2.8);
+        j.arms[0].rotation.set(-0.55, 0, 0.55); j.arms[1].rotation.set(-0.5, 0, -0.55);
+        if (t < 1.8) { j.arms[0].rotation.set(0, 0, -2.0); j.head.rotation.x = 0.12 * Math.sin(t * 5); }
+        j.head.rotation.y = 0.55 * look * (1 - progress(t, 4, 4.6));
+        worry = t > 2.5;
+        spray.forEach((d, i) => { const u = (t * 1.7 + i / 26) % 1; d.visible = t < 1.8; d.position.set(0.12 + Math.sin(i * 5) * 0.12 * u, 0.76 - u * u * 0.8, 0.85 + u * 1.1); });
+      } else {
+        spray.forEach((d) => { d.visible = false; });
+        j.g.position.set(-0.5, 0, 0.3); j.g.rotation.y = 0.25;
+        if (report) { j.arms[1].rotation.set(-1.0, 0, -0.7); j.arms[0].rotation.set(-1.5, 0, -0.5); j.g.rotation.y = 0.5; j.head.rotation.y = -0.15; worry = true; }
+        else { j.arms[0].rotation.set(0, 0, -2.5 - Math.sin(t * 6) * 0.2); j.g.position.y = Math.abs(Math.sin(t * 5)) * 0.04; }
+      }
+      j.ouch.visible = worry; j.smile.visible = !worry;
+      j.brows.forEach((b, i) => { b.rotation.z = Math.PI / 2 + (worry ? (i ? 0.3 : -0.3) : 0); });
+    }
+    const DRY = new THREE.Color(0xc99b72), WET = new THREE.Color(0x7a604f);
+    function poseCross(t) {
+      const drain = easeInOutCubic(progress(t, 26.0, 33.0)), rewet = easeInOutCubic(progress(t, 58.0, 61.2));
+      const dry = drain * (1 - rewet);
+      const level = lerp(3.78, 1.35, dry);
+      table.forEach((w) => { const top = w.canal ? Math.min(level, 2.3) : level; w.f.visible = w.l.visible = !w.canal || top > 2.3; w.f.material.opacity = 0.36 * progress(t, 15, 17); w.l.visible = w.l.visible && t >= 15.5; w.f.scale.y = top - 0.7; w.f.position.y = 0.7 + (top - 0.7) / 2; w.l.position.y = top; });
+      const ch = Math.max(0.02, lerp(1.35, 0.12, drain) + rewet * 1.2);
+      canalW.scale.y = ch; canalW.position.y = 2.3 + ch / 2;
+      peatM.color.copy(WET).lerp(DRY, dry);
+      const burnt = t >= 36 && t < 58.5;
+      topM.color.setHex(burnt ? 0x2b211c : dry > 0.6 ? 0x8a7a35 : 0x3f8f2a);
+      labTrees.forEach((tr) => { tr.crown.visible = !burnt; });
+      const flowing = t >= 26 && t < 33.5;
+      flow.forEach((d, i) => { const u = (t * 0.75 + i / 22) % 1; d.visible = flowing; d.position.set(1.8 + Math.sin(i * 4) * 0.25 + u * 1.5, 2.45 + (1 - u) * ch * 0.8 - u * u * 1.6, 1.3 + u * 0.5); d.scale.setScalar(1 - u * 0.5); });
+      bubbles.forEach((b, i) => { b.visible = b.position.y < level - 0.08 && t >= 15 && !(t > 35 && t < 58); b.scale.setScalar(0.8 + 0.35 * Math.sin(t * 3 + i)); });
+      dam.visible = t >= 56.4; dam.position.y = (1 - easeInOutCubic(progress(t, 56.5, 57.8))) * 2.6;
+      well.visible = t >= 58.4;
+      wellDrops.forEach((d, i) => { const u = (t * 1.1 + i / 30) % 1; d.position.set(-1.9 + u * (0.5 + (i % 5) * 0.28), 4.55 + u * 0.9 - u * u * 1.55, 1.3 + Math.sin(i * 7) * 0.2 * u); });
+      embers.forEach((e) => {
+        const k = progress(t, e.at, e.at + 0.8) * (1 - progress(t, 58.4 + e.i * 0.12, 59.4 + e.i * 0.12));
+        const off = e.i < 2 && t > 47 && t < 58 ? 1 - progress(t, 47, 48) : 1;
+        const s = k * off, pulse = 1 + 0.18 * Math.sin(t * 3.2 + e.i * 1.7);
+        e.core.visible = e.glow.visible = s > 0.01;
+        e.core.scale.set(s * pulse * 1.15, s * pulse * 0.85, 0.35 * s); e.core.rotation.z = e.i + t * 0.15;
+        e.glow.scale.setScalar(0.95 * s * pulse); e.glow.material.opacity = 0.5 * s;
+      });
+      topFlame(t, progress(t, 34.8, 35.3) * (1 - progress(t, 36.4, 37.4)));
+      newFlame(t, progress(t, 54.3, 55) * (1 - progress(t, 57.6, 58.6)));
+      smokeA(t, progress(t, 35.8, 37) * (1 - 0.7 * progress(t, 46.8, 48) + 0.7 * progress(t, 49.2, 50.4)) * (1 - progress(t, 58.6, 60)));
+      smokeB(t, progress(t, 53.8, 54.8) * (1 - progress(t, 58.6, 60)));
+      const fly = t >= 45.2 && t < 50.8;
+      heli.visible = fly; heli.position.set(lerp(3.6, -0.35, easeInOutCubic(progress(t, 45.3, 46.6))) - 3.5 * progress(t, 49.4, 50.8), 5.45 + Math.sin(t * 4) * 0.05, 0.7); rotor.rotation.y = t * 28;
+      bomb.forEach((d, i) => { const u = (t * 1.25 + i / 70) % 1; d.visible = t > 46.4 && t < 49.2; d.position.set(-0.45 + Math.sin(i * 12.9) * (0.15 + u * 0.55), 4.98 - u * 1.0, 0.75 + Math.cos(i * 7.3) * 0.35); d.scale.set(0.8, 1.8, 0.8); });
+    }
+
+    // kamera: [waktu, posisi, target, set]  set: 0 permukaan, 1 potongan tanah, 2 sekat kanal, 3 sumur bor
+    const CAM = [
+      [0, [0.5, 1.7, 5.4], [-0.2, 1.25, 0], 0], [2.0, [0.6, 1.8, 5.6], [-0.1, 1.2, 0], 0], [5.0, [0.9, 2.1, 6.4], [0.1, 1.2, -0.2], 0],
+      [5.0, [-0.5, 2.4, 6.0], [0, 1.4, -2], 0], [9.5, [0.4, 4.6, 9.4], [0, 1.2, -4], 0],
+      [9.5, [1.6, 4.4, 12.4], [-0.3, 2.5, 0], 1], [14.8, [-0.3, 2.9, 9.6], [-0.5, 2.3, 0], 1],
+      [15, [-1.2, 3.3, 11.4], [-0.2, 2.5, 0], 1], [20, [0.4, 3.4, 13.6], [0, 2.6, 0], 1], [25, [0, 3.5, 14], [0, 2.7, 0], 1],
+      [28, [2.6, 4.0, 11.6], [0.55, 2.8, 0], 1], [30.2, [1.8, 3.8, 12.4], [0.3, 2.7, 0], 1], [34.8, [0, 3.5, 14], [0, 2.8, 0], 1],
+      [37, [-0.7, 3.6, 12], [-0.35, 2.9, 0], 1], [40.2, [-0.6, 3.1, 10.4], [-0.4, 2.7, 0], 1], [45.2, [0, 3.0, 10.8], [-0.35, 2.7, 0], 1],
+      [46, [0, 4.2, 14.6], [-0.1, 3.6, 0], 1], [50.8, [0, 4.0, 14.2], [-0.1, 3.4, 0], 1],
+      [53, [-1.4, 3.8, 13], [-0.3, 3.0, 0], 1], [56.2, [0, 3.8, 14], [0, 3.0, 0], 1],
+      [57, [3.0, 4.0, 11.8], [0.6, 2.9, 0], 1], [59, [1.2, 3.8, 13.4], [0.1, 2.9, 0], 1], [61.4, [0, 3.7, 14], [0, 2.8, 0], 1],
+      [61.4, [3.6, 6.6, 11.6], [0, 1.9, -0.4], 2], [67.4, [1.6, 5.6, 11.2], [0, 1.8, -0.3], 2],
+      [70.5, [0.7, 8.2, 9.8], [0, 1.7, -0.3], 2], [73.5, [1.2, 7.8, 10.2], [0, 1.8, -0.3], 2],
+      [76.5, [2.6, 6.4, 10.8], [0, 2.0, -0.3], 2], [79.6, [1.4, 5.6, 11.4], [0, 1.9, -0.3], 2], [84.7, [0, 4.8, 12.4], [0, 1.9, -0.3], 2],
+      [84.7, [-1.2, 3.8, 11.6], [-0.4, 2.2, 0], 3], [89, [-0.5, 3.7, 12.4], [-0.2, 2.2, 0], 3], [92, [0.4, 3.9, 13.2], [0, 2.2, 0], 3], [97.2, [1.2, 3.8, 12.2], [0.2, 2.2, 0], 3],
+      [97.2, [-0.9, 1.9, 5.8], [0.2, 1.35, -0.5], 0], [102.1, [-0.4, 1.9, 6.2], [0.25, 1.35, -0.5], 0],
+      [102.1, [0.7, 1.9, 6.4], [-0.2, 1.25, 0], 0], [106, [-0.2, 1.8, 5.6], [-0.3, 1.3, 0], 0],
+    ];
+    function cameraAt(t) {
+      let i = 0; while (i < CAM.length - 2 && t >= CAM[i + 1][0]) i++;
+      const a = CAM[i], b = CAM[i + 1], k = easeInOutCubic(clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1));
+      const off = [0, LAB, -LAB, -2 * LAB][a[3]], low = a[3] === 1 ? 0.75 : a[3] === 2 ? 0.5 : a[3] === 3 ? 0.2 : 0;   // potongan tanah dinaikkan agar tidak tertutup subtitle
+      camera.position.set(lerp(a[1][0], b[1][0], k) + off, lerp(a[1][1], b[1][1], k) - low, lerp(a[1][2], b[1][2], k));
+      camera.lookAt(lerp(a[2][0], b[2][0], k) + off, lerp(a[2][1], b[2][1], k) - low, lerp(a[2][2], b[2][2], k));
+      return a[3];
+    }
+
+    // ---------------- cara membuat sekat kanal (set 2) ----------------
+    const damSet = new THREE.Group(); damSet.position.x = -LAB; scene.add(damSet);
+    const box3 = (g, w, h, d, m, x, y, z) => { const o = mesh(new THREE.BoxGeometry(w, h, d), m, g, x, y, z); o.receiveShadow = true; return o; };
+    const bankM = mat(0xa57c62, 1, { map: peatTex, envMapIntensity: 0.2 });
+    box3(damSet, 5.2, 0.7, 4.4, clayM, 0, 0.35, -1.4);
+    box3(damSet, 2.4, 0.7, 4.4, bankM, 0, 1.05, -1.4);
+    const bankTops = [-1.9, 1.9].map((x) => { box3(damSet, 1.4, 2.7, 4.4, bankM, x, 2.05, -1.4); const m = mat(0x8a7a35, 0.95); box3(damSet, 1.4, 0.14, 4.4, m, x, 3.47, -1.4); return m; });
+    const damTrees = [[-2.15, -2.6, 0.55], [2.2, -1.7, 0.6], [-2.1, -0.6, 0.4], [2.0, -3.2, 0.5]].map(([x, z, s]) => { const tr = tree(damSet, x, z, s); tr.crown.parent.position.y = 3.5; return tr; });
+    const bankWater = [-1.9, 1.9].map((x) => {
+      const f = mesh(new THREE.PlaneGeometry(1.4, 1), waterM(), damSet, x, 1, 0.815); f.castShadow = false;
+      const l = box3(damSet, 1.4, 0.045, 0.02, new THREE.MeshBasicMaterial({ color: 0xbfe6ff }), x, 1, 0.825); l.castShadow = false;
+      return { f, l };
+    });
+    const riverM = new THREE.MeshStandardMaterial({ color: 0x1f7fd0, roughness: 0.15, transparent: true, opacity: 0.82 });
+    const upW = box3(damSet, 2.38, 1, 3.35, riverM, 0, 1.6, -1.92); upW.castShadow = false;
+    const downW = box3(damSet, 2.38, 0.22, 0.5, riverM, 0, 1.5, 1.05); downW.castShadow = false;
+    const woodA = mat(0xd09a5c, 0.8), woodB = mat(0xb57f45, 0.8), postM = mat(0x6d4520, 0.9);
+    const posts = [-1.12, -0.46, 0.46, 1.12].map((x) => { const g = new THREE.Group(); damSet.add(g); bone(g, [x, 0.3, 0.9], [x, 3.7, 0.9], 0.085, postM); bone(g, [x, 0.3, -0.3], [x, 3.7, -0.3], 0.085, postM); return g; });
+    const planks = [], frontMats = [woodA.clone(), woodB.clone()];   // dinding depan dibuat tembus pandang saat isinya dijelaskan
+    for (let i = 0; i < 8; i++) {
+      const y = 1.525 + i * 0.25, m = i % 2 ? woodA : woodB;
+      [0.73, -0.13].forEach((z) => {
+        const g = new THREE.Group(); damSet.add(g);
+        const pm = z > 0 ? frontMats[i % 2] : m;
+        if (i < 6) box3(g, 2.8, 0.23, 0.13, pm, 0, y, z); else [-0.92, 0.92].forEach((x) => box3(g, 0.96, 0.23, 0.13, pm, x, y, z));   // celah tengah = pelimpah
+        planks.push({ g, i });
+      });
+    }
+    const linerG = new THREE.Group(); damSet.add(linerG);
+    const linerM = mat(0x15181d, 0.35);
+    box3(linerG, 2.75, 1.5, 0.04, linerM, 0, 2.15, -0.045); [-0.92, 0.92].forEach((x) => box3(linerG, 0.92, 0.5, 0.04, linerM, x, 3.15, -0.045));
+    const bags = [];
+    const bagM = [mat(0xe0cfa4, 0.95), mat(0xcdb98a, 0.95)];
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 5; c++) {
+      const x = -1.0 + c * 0.5;
+      if (r > 4 && Math.abs(x) < 0.6) continue;
+      const o = mesh(new THREE.CapsuleGeometry(0.15, 0.2, 6, 12), bagM[(r + c) % 2], damSet, x, 1.57 + r * 0.31, 0.3 + (r % 2) * 0.07); o.rotation.z = Math.PI / 2; o.scale.set(1, 1, 1.9);
+      bags.push({ o, y: 1.57 + r * 0.31, i: bags.length });
+    }
+    const spill = Array.from({ length: 46 }, () => { const o = mesh(new THREE.SphereGeometry(0.07, 10, 8), mat(0x6fc6ff, 0.15, { emissive: 0x145a8c }), damSet); o.castShadow = false; return o; });
+
+    // ---------------- cara membuat sumur bor (set 3) ----------------
+    const wellSet = new THREE.Group(); wellSet.position.x = -2 * LAB; scene.add(wellSet);
+    const aquiM = mat(0x3d7fae, 0.8, { map: soilTex, envMapIntensity: 0.2 });
+    box3(wellSet, 5.2, 1.0, 2.2, aquiM, 0, 0.5, 0);
+    box3(wellSet, 5.2, 0.35, 2.2, clayM, 0, 1.17, 0);
+    const wPeatM = mat(0xc99b72, 1, { map: peatTex, envMapIntensity: 0.2 });
+    box3(wellSet, 5.2, 1.75, 2.2, wPeatM, 0, 2.22, 0);
+    const wTopM = mat(0x8a7a35, 0.95); box3(wellSet, 5.2, 0.14, 2.2, wTopM, 0, 3.17, 0);
+    const wetPlane = mesh(new THREE.PlaneGeometry(5.2, 1), waterM(), wellSet, 0, 3, 1.115); wetPlane.castShadow = false;
+    [[2.25, -0.6, 0.6], [-2.3, -0.5, 0.55]].forEach(([x, z, s]) => { const tr = tree(wellSet, x, z, s); tr.crown.parent.position.y = 3.2; });
+    const rig = new THREE.Group(); wellSet.add(rig);
+    const rigM = mat(0xf2b01e, 0.5);
+    [[-1.9, 1.0], [-0.5, 1.0], [-1.2, 0.2]].forEach(([x, z]) => bone(rig, [x, 3.2, z], [-1.2, 5.3, 0.95], 0.055, rigM));
+    const drill = new THREE.Group(); drill.position.set(-1.2, 0, 1.25); wellSet.add(drill);
+    const iron = mat(0xb9c4cc, 0.3, { metalness: 0.7 });
+    mesh(new THREE.CylinderGeometry(0.055, 0.055, 3.1, 12), iron, drill, 0, 1.75, 0);
+    const bit = mesh(new THREE.ConeGeometry(0.17, 0.34, 8), mat(0x455a64, 0.4, { metalness: 0.6 }), drill, 0, 0.05, 0); bit.rotation.x = Math.PI;
+    [0, 1, 2, 3, 4, 5, 6].forEach((i) => { const r = mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 16), iron, drill, 0, 0.35 + i * 0.17, 0); r.rotation.x = Math.PI / 2 + 0.3; });
+    const pipe = new THREE.Group(); wellSet.add(pipe);
+    const pipeM = new THREE.MeshStandardMaterial({ color: 0xdfe8ee, roughness: 0.3, transparent: true, opacity: 0.55 });
+    const casing = mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.3, 16), pipeM, pipe, -1.2, 2.05, 1.25); casing.castShadow = false;
+    const pumpG = new THREE.Group(); wellSet.add(pumpG);
+    mesh(new THREE.BoxGeometry(0.62, 0.42, 0.45), mat(0x1976d2, 0.4), pumpG, -1.2, 3.85, 1.25);
+    mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.16, 14), mat(0x263238, 0.5), pumpG, -1.2, 4.15, 1.25);
+    tube(pumpG, [[-0.9, 3.85, 1.25], [-0.3, 3.35, 1.3], [0.35, 3.35, 1.2], [0.85, 3.9, 1.1]], 0.05, mat(0xc62828, 0.6));
+    const up = Array.from({ length: 16 }, () => { const o = mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial({ color: 0x19a8ff, toneMapped: false }), wellSet); o.castShadow = false; return o; });
+    const jet = Array.from({ length: 44 }, () => mesh(new THREE.SphereGeometry(0.048, 8, 8), mat(0x9ed8ff, 0.1, { emissive: 0x1a6f9f }), wellSet));
+    const wEmbers = [[0.55, 2.55], [0.95, 2.25], [1.35, 2.6], [1.15, 1.85], [1.75, 2.15]].map(([x, y], i) => {
+      const core = mesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xe03a00 : 0xff8a00, toneMapped: false }), wellSet, x, y, 1.12); core.scale.z = 0.35;
+      const glow = sprite(emberTex, wellSet, true); glow.position.set(x, y, 1.25); return { core, glow, i };
+    });
+
+    function poseDam(t) {
+      posts.forEach((p, i) => { const k = progress(t, 62.6 + i * 0.7, 63.4 + i * 0.7); p.visible = k > 0; p.position.y = (1 - k) * 2.2 + (k < 1 ? Math.abs(Math.sin(k * 19)) * 0.12 : 0); });
+      planks.forEach(({ g, i }) => { const k = progress(t, 67.9 + i * 0.24, 68.3 + i * 0.24); g.visible = k > 0; g.position.y = (1 - k) * 1.6; });
+      const l = progress(t, 70.0, 70.9); linerG.visible = l > 0; linerG.position.y = (1 - l) * 1.9;
+      bags.forEach(({ o, y, i }) => { const k = progress(t, 71.2 + i * 0.07, 71.55 + i * 0.07); o.visible = k > 0; o.position.y = y + (1 - k) * 1.7; });
+      const see = progress(t, 69.7, 70.2) * (1 - progress(t, 73.3, 74));
+      frontMats.forEach((m) => { m.transparent = true; m.opacity = 1 - 0.82 * see; m.depthWrite = see < 0.05; });
+      const fill = easeInOutCubic(progress(t, 74.0, 77.0));
+      const h = lerp(0.35, 1.66, fill); upW.scale.y = h; upW.position.y = 1.4 + h / 2;
+      spill.forEach((d, i) => { const u = (t * 0.9 + i / 46) % 1; d.visible = fill > 0.97; d.position.set(Math.sin(i * 7.7) * 0.34, 3.03 - Math.max(0, u - 0.25) ** 2 * 2.9, -0.3 + u * 1.55); d.scale.set(1, 1.3, 1); });
+      const rise = easeInOutCubic(progress(t, 79.9, 83.4));
+      const level = lerp(1.55, 3.05, rise);
+      bankWater.forEach((w) => { w.f.scale.y = level - 0.7; w.f.position.y = 0.7 + (level - 0.7) / 2; w.l.position.y = level; });
+      bankM.color.setHex(0xb58a6c).lerp(WET, rise);
+      bankTops.forEach((m) => m.color.setHex(rise > 0.6 ? 0x3f8f2a : 0x8a7a35));
+      damTrees.forEach((tr) => { tr.crown.visible = rise > 0.6; });
+    }
+    function poseWell(t) {
+      const down = easeInOutCubic(progress(t, 85.4, 88.4)), cased = progress(t, 88.8, 89.8), run = t >= 91.9;
+      rig.visible = t < 89.2;
+      drill.visible = t < 88.9; drill.position.y = lerp(3.15, 0.25, down); drill.rotation.y = t * 14;
+      pipe.visible = cased > 0; casing.scale.y = cased; casing.position.y = 3.7 - 1.65 * cased;
+      pumpG.visible = t >= 89.8;
+      up.forEach((d, i) => { const u = (t * 0.55 + i / 16) % 1; d.visible = run; d.position.set(-1.2, 0.5 + u * 3.2, 1.36); });
+      jet.forEach((d, i) => { const u = (t * 1.2 + i / 44) % 1; d.visible = t >= 92.4; d.position.set(0.85 + u * (0.35 + (i % 6) * 0.2), 3.9 + u * 1.15 - u * u * 1.95, 1.1 + Math.sin(i * 9) * 0.2 * u); });
+      const wet = easeInOutCubic(progress(t, 92.8, 96.2));
+      wPeatM.color.setHex(0xc99b72).lerp(WET, wet); wTopM.color.setHex(wet > 0.5 ? 0x3f8f2a : 0x8a7a35);
+      wetPlane.visible = wet > 0.02; wetPlane.material.opacity = 0.32; wetPlane.scale.y = 1.75 * wet; wetPlane.position.y = 3.1 - 0.875 * wet;
+      wEmbers.forEach((e) => { const s = 1 - progress(t, 94.0 + e.i * 0.4, 95.0 + e.i * 0.4), p = 1 + 0.18 * Math.sin(t * 3.2 + e.i); e.core.visible = e.glow.visible = s > 0.01; e.core.scale.set(s * p * 1.15, s * p * 0.85, 0.35 * s); e.glow.scale.setScalar(0.85 * s * p); e.glow.material.opacity = 0.5 * s; });
+    }
+
+    // ---------------- overlay 2D ----------------
+    const comp = $('compositeCanvas'), ctx = comp.getContext('2d');
+    const wmLight = new Image(); wmLight.src = '/assets/images/watermark-light.png';
+    const wmDark = new Image(); wmDark.src = '/assets/images/watermark-dark.png';
+    function card(t, a, b, title, desc, color, y = 270) {
+      const k = fade(t, a, a + 0.35, b - 0.3, b);
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(0, (1 - k) * 30);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; drawRoundedRect(ctx, 100, y, 880, 170, 28); ctx.fill();
+      ctx.fillStyle = color; ctx.fillRect(130, y + 32, 12, 106);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#111827'; ctx.font = '800 46px system-ui'; ctx.fillText(title, 170, y + 76, 780);
+      ctx.fillStyle = '#4b5563'; ctx.font = '500 33px system-ui'; ctx.fillText(desc, 170, y + 128, 780);
+      ctx.restore();
+    }
+    function label(text, wx, wy, wz, dx, dy, k, color = '#0f766e') {
+      if (k <= 0) return;
+      const p = v3(LAB + wx, wy, wz).project(camera);
+      const x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
+      ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+      ctx.font = '700 34px system-ui'; const w = ctx.measureText(text).width + 40;
+      const bx = clamp(x + dx - w / 2, 30, W - w - 30);
+      ctx.fillStyle = color; drawRoundedRect(ctx, bx, y + dy - 30, w, 60, 16); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, bx + w / 2, y + dy + 12); ctx.restore();
+    }
+    function bigText(text, x, y, size, color, k, rot = 0) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y); ctx.rotate(rot); ctx.scale(0.7 + 0.3 * k, 0.7 + 0.3 * k);
+      ctx.font = `900 ${size}px system-ui`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 16; ctx.strokeStyle = '#111827'; ctx.strokeText(text, 0, 0); ctx.fillStyle = color; ctx.fillText(text, 0, 0); ctx.restore();
+    }
+    function pill(text, y, color, k) {
+      if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = color; drawRoundedRect(ctx, 140, y, 800, 86, 20); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 38px system-ui'; ctx.textAlign = 'center'; ctx.fillText(text, 540, y + 56, 760); ctx.restore();
+    }
+    function overlay(t, set) {
+      card(t, 0.2, 2.3, 'Api Sudah Disiram', 'Kelihatannya aman...', '#0284c7');
+      bigText('KOK BERASAP?!', 540, 560, 112, '#fde047', fade(t, 2.7, 3.0, 4.8, 5));
+      card(t, 5.2, 9.4, 'Lahan Gambut', 'Apinya bisa bertahan sangat lama', '#b45309');
+      bigText('BERBULAN-BULAN', 540, 640, 100, '#f87171', fade(t, 8.0, 8.3, 9.2, 9.5), -0.08);
+      card(t, 9.8, 14.8, 'Apa Itu Gambut?', 'Sisa tumbuhan yang belum membusuk sempurna', '#b45309');
+      card(t, 15.1, 20.0, 'Terbentuk Sangat Lama', 'Menumpuk ribuan tahun di tanah tergenang', '#b45309');
+      card(t, 20.3, 24.8, '💧 Gambut Basah', 'Menyimpan air seperti spons raksasa', '#0284c7');
+      card(t, 25.1, 30.0, '⚠️ Kanal Digali', 'Air keluar, muka air tanah turun', '#d97706');
+      card(t, 30.3, 34.8, 'Gambut Kering', 'Berubah menjadi bahan bakar', '#d97706');
+      bigText('BAHAN BAKAR!', 540, 620, 108, '#fb923c', fade(t, 32.9, 33.2, 34.6, 34.9), -0.08);
+      card(t, 35.1, 40.0, '🔥 Membara, Bukan Menyala', 'Pelan, tersembunyi, di dalam tanah', '#dc2626');
+      card(t, 40.3, 45.2, 'Kenapa Tidak Mati?', 'Oksigen sedikit, panas terperangkap', '#dc2626');
+      pill('💨 Sedikit oksigen: terbakar pelan', 1085, '#1e3a8a', fade(t, 40.6, 41, 45, 45.3));
+      pill('♨️ Panas tertahan lapisan tanah', 1180, '#9a3412', fade(t, 42.4, 42.8, 45, 45.3));
+      card(t, 45.5, 50.6, '🚁 Disiram dari Atas', 'Air sering tidak sampai ke bara di bawah', '#0284c7');
+      card(t, 50.9, 56.0, 'Merambat Diam-diam', 'Lalu muncul lagi di tempat lain', '#dc2626');
+      card(t, 56.3, 61.4, '✅ Basahi Kembali', 'Sekat kanal menahan air, sumur bor membasahi', '#16a34a');
+      card(t, 97.3, 102.0, '📞 Lihat Asap? Lapor!', 'Jangan membakar lahan', '#16a34a');
+      card(t, 102.3, 107, 'Gambut Basah, Lahan Aman', '👉 Follow untuk fakta menarik lainnya', '#16a34a');
+      card(t, 61.6, 67.4, '🪵 Sekat Kanal: Langkah 1', 'Tancapkan tiang kayu sampai dalam', '#b45309');
+      card(t, 67.6, 73.4, '🧱 Sekat Kanal: Langkah 2', 'Dinding papan, lapisan kedap, karung tanah', '#b45309');
+      card(t, 73.6, 79.4, '🌊 Sekat Kanal: Langkah 3', 'Pelimpah: jalan keluar air berlebih', '#0284c7');
+      card(t, 79.6, 84.6, '✅ Hasilnya', 'Air tertahan, gambut kembali basah', '#16a34a');
+      card(t, 84.9, 91.2, '🛠️ Membuat Sumur Bor', 'Bor sampai sumber air, lalu pasang pipa', '#7c3aed');
+      card(t, 91.4, 97.0, '💦 Membasahi Gambut', 'Air dipompa dari bawah tanah', '#0284c7');
+      if (set === 2) {
+        const L = (s, x, y, z, dx, dy, a, b, c) => label(s, x - 2 * LAB, y, z, dx, dy, fade(t, a, a + 0.4, b - 0.3, b), c);
+        L('Tiang kayu', -1.12, 3.65, 0.9, 40, -110, 64.8, 67.4, '#78350f');
+        L('Kanal', 0, 1.7, -1.5, 190, -300, 62.0, 64.6, '#0369a1');
+        L('Dinding papan', -0.8, 2.0, 0.8, -40, 250, 68.6, 70.2, '#78350f');
+        L('Lapisan kedap', 0.9, 3.2, -0.045, 40, -180, 70.5, 72.0, '#111827');
+        L('Karung tanah', 0.0, 2.9, 0.4, -170, -230, 71.9, 73.4, '#92400e');
+        L('Pelimpah', 0, 3.05, 0.75, 40, 330, 74.4, 79.4, '#0369a1');
+        L('Air tertahan', -0.5, 3.05, -2.0, -80, -180, 76.6, 79.4, '#0369a1');
+        L('Muka air tanah naik', -1.9, lerp(1.55, 3.05, easeInOutCubic(progress(t, 79.9, 83.4))), 0.82, 90, 260, 80.6, 84.6, '#0369a1');
+      }
+      if (set === 3) {
+        const L = (s, x, y, z, dx, dy, a, b, c) => label(s, x - 3 * LAB, y, z, dx, dy, fade(t, a, a + 0.4, b - 0.3, b), c);
+        L('Alat bor', -1.2, 4.25, 0.95, 230, 0, 85.2, 88.4, '#a16207');
+        L('Gambut', 1.4, 2.4, 1.12, 40, -250, 85.8, 91.0, '#78350f');
+        L('Sumber air', 1.0, 0.5, 1.12, 40, -90, 87.0, 91.0, '#0369a1');
+        L('Pipa', -1.2, 2.2, 1.35, 190, 20, 89.4, 91.2, '#475569');
+        L('Pompa', -1.2, 4.05, 1.25, 210, -70, 90.0, 93.6, '#1d4ed8');
+        L('Bara padam', 1.2, 2.2, 1.2, 40, 130, 95.6, 97.0, '#166534');
+      }
+      if (set === 1) {
+        label('Sisa daun, kayu, akar', -1.2, 2.2, 1.25, 60, 60, fade(t, 11.2, 11.6, 14.6, 14.9), '#78350f');
+        label('Tanah mineral', 0.8, 0.45, 1.25, -90, -70, fade(t, 12.4, 12.8, 14.6, 14.9), '#475569');
+        label('Gambut tebal', -0.8, 2.3, 1.25, 120, 70, fade(t, 17, 17.4, 19.8, 20.1), '#78350f');
+        label('Muka air tanah', -1.4, 3.78, 1.25, 80, -150, fade(t, 21.4, 21.8, 24.6, 24.9), '#0369a1');
+        label('Kanal', 1.8, 3.2, 1.25, -90, -230, fade(t, 25.6, 26, 29.8, 30.1), '#0369a1');
+        label('Air turun', -1.4, lerp(3.78, 1.35, easeInOutCubic(progress(t, 26, 33))), 1.25, 60, 110, fade(t, 28, 28.4, 34.4, 34.8), '#0369a1');
+        label('Bara tersembunyi', -0.75, 2.3, 1.35, 40, 120, fade(t, 38.4, 38.8, 44.8, 45.1), '#b91c1c');
+        label('Bara masih hidup!', -0.4, 2.25, 1.35, 80, 135, fade(t, 48.2, 48.6, 50.4, 50.7), '#b91c1c');
+        label('Titik api baru', -2.0, 3.6, 1.35, 110, 230, fade(t, 54.6, 54.9, 55.9, 56.2), '#b91c1c');
+        label('Sekat kanal', 1.8, 2.9, 1.4, -90, 250, fade(t, 57.6, 58, 61.1, 61.4), '#166534');
+        label('Sumur bor', -2.2, 3.6, 1.4, 130, 170, fade(t, 59, 59.4, 61.1, 61.4), '#166534');
+      }
+      const wm = set === 0 ? wmDark : wmLight;
+      if (wm.complete && wm.naturalWidth) ctx.drawImage(wm, 50, 100, 74 * (wm.naturalWidth / wm.naturalHeight), 74);
+    }
+
+    const BG_LAB = new THREE.Color(0x0d1527);
+    scene.fog = new THREE.Fog(0xcdb093, 11, 34);
+    function render(t) {
+      const set = cameraAt(t);
+      court.visible = set === 0; lab.visible = set === 1; damSet.visible = set === 2; wellSet.visible = set === 3;
+      const end = t >= 97.2;
+      scene.background = set ? BG_LAB : end ? skyTex : hazeTex;
+      scene.fog.color.setHex(end ? 0xb9e1fa : 0xcdb093);
+      scene.fog.near = set ? 100 : end ? 18 : 8; scene.fog.far = set ? 200 : end ? 70 : 30;
+      if (set === 1) poseCross(t); else if (set === 2) poseDam(t); else if (set === 3) poseWell(t); else poseSurface(t);
+      sun.intensity = set ? 1.9 : 2.2;
+      const sx = [0, LAB, -LAB, -2 * LAB][set];
+      sun.position.set(sx + 4, 9, 7); sun.target.position.set(sx, 1, 0); sun.target.updateMatrixWorld();
+      renderer.render(scene, camera);
+      ctx.drawImage(gl, 0, 0);
+      overlay(t, set);
+      drawSubtitles(ctx, GAMBUT_SUBTITLES, t, W, H);
+    }
+
+    // ---------------- audio: voiceover + efek suara ----------------
+    const vo = new Audio('/assets/audio/gambut-voiceover.mp3');
+    let hasVo = false, actx = null, bus, dest, noise;
+    vo.addEventListener('canplaythrough', () => { hasVo = true; $('statusBox').textContent = 'Siap! Voiceover terpasang.'; }, { once: true });
+    function initAudio() {
+      if (actx) { actx.resume(); return; }
+      actx = new AudioContext();
+      dest = actx.createMediaStreamDestination();
+      bus = actx.createGain(); bus.gain.value = 0.6; bus.connect(actx.destination); bus.connect(dest);
+      const src = actx.createMediaElementSource(vo); src.connect(actx.destination); src.connect(dest);
+      noise = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      noise.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    }
+    function burst(freq, dur, vol, type = 'bandpass', delay = 0) {
+      const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), at = actx.currentTime + delay;
+      s.buffer = noise; f.type = type; f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      s.connect(f).connect(g).connect(bus); s.start(at); s.stop(at + dur);
+    }
+    function tone(freq, dur, vol, to = freq) {
+      const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime;
+      o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(to, at + dur);
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(bus); o.start(at); o.stop(at + dur);
+    }
+    const whoosh = () => burst(700, 0.5, 0.25, 'lowpass');
+    const pop = () => tone(700, 0.18, 0.18, 1000);
+    const step = () => burst(220, 0.12, 0.5, 'lowpass');
+    const crack = () => { burst(2400, 0.07, 1); burst(1500, 0.12, 0.8, 'bandpass', 0.07); tone(160, 0.35, 0.5, 50); };
+    const squish = () => burst(420, 0.25, 0.35);
+    const ouch = () => tone(190, 0.4, 0.2, 110);
+    const sizzle = () => burst(5200, 0.7, 0.14, "highpass");
+    const drip = () => tone(1300, 0.12, 0.12, 600);
+    const ding = () => { tone(880, 0.25, 0.2); tone(1320, 0.4, 0.14); };
+    const buzz = () => { tone(180, 0.5, 0.4, 90); burst(300, 0.35, 0.5, "lowpass"); };
+    const gulp = () => tone(420, 0.16, 0.3, 140);
+    const clink = () => { tone(2100, 0.12, 0.12); tone(2900, 0.18, 0.09); };
+    const beat = () => { tone(70, 0.14, 0.55, 45); };
+    const beep = () => tone(980, 0.1, 0.12);
+    const EVENTS = [
+      ...[0.3, 0.7, 1.1, 1.5].map((t) => [t, sizzle]), [2.7, buzz], ...[5, 9.5, 15, 25, 35, 45.3, 56.3, 61.4, 67.5, 73.5, 79.6, 84.7, 91.4, 97.2, 102.1].map((t) => [t, whoosh]),
+      [8.1, buzz], [11.2, pop], [12.4, pop], [17, pop], [21.4, drip], [22.2, drip], [23.0, drip],
+      ...[26.2, 27.0, 27.8, 28.6, 29.4, 30.2, 31.0].map((t) => [t, drip]), [32.9, pop],
+      [35.0, crack], ...[35.4, 36.6, 37.8, 39.2, 40.8, 42.0, 43.4, 44.6].map((t) => [t, sizzle]), [40.6, pop], [42.4, pop],
+      ...[45.5, 45.8, 46.1, 46.4, 49.5, 49.8, 50.1].map((t) => [t, step]), [46.5, () => burst(900, 2.2, 0.35, "lowpass")], [48.3, sizzle],
+      ...[51.2, 52.2, 53.2, 54.2].map((t) => [t, sizzle]), [54.4, crack], [57.8, step], ...[58.5, 59.1, 59.7, 60.3].map((t) => [t, drip]), [61.0, ding],
+      ...[63.3, 64.0, 64.7, 65.4].map((t) => [t, step]), ...[68.3, 68.8, 69.3, 69.8].map((t) => [t, pop]), [70.9, whoosh], ...[71.6, 72.1, 72.6, 73.1].map((t) => [t, step]),
+      ...[76.9, 77.5, 78.1, 78.7].map((t) => [t, drip]), [83.4, ding], ...[85.5, 86.0, 86.5, 87.0, 87.5, 88.0].map((t) => [t, () => burst(260, 0.4, 0.4)]), [89.8, crack], [91.9, () => tone(120, 1.4, 0.2, 180)],
+      ...[92.6, 93.2, 93.8].map((t) => [t, drip]), ...[94.3, 95.1, 95.9].map((t) => [t, sizzle]), [96.4, ding], [97.8, beep], [98.2, beep], [102.3, ding],
+    ];
+
+    // ---------------- loop & kontrol ----------------
+    let time = Number(params.get('t')) || 0, prev = time, playing = !params.has('t'), last = performance.now(), recorder = null, prog = null;
+    const playVo = () => { if (hasVo && time < vo.duration) { vo.currentTime = time; vo.play().catch(() => {}); } };
+    function seek(t) { time = prev = t; if (playing) playVo(); else vo.pause(); }
+    function tick(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (playing) {
+        time = hasVo && !vo.paused && !vo.ended ? vo.currentTime : time + dt;
+        const from = prev < 0 ? -1 : toScene(prev), to = toScene(time);
+        if (actx) EVENTS.forEach(([at, fn]) => { if (at > from && at <= to) fn(); });
+        prev = time;
+        if (time >= DURATION) { if (recorder) { recorder.stop(); recorder = null; playing = false; vo.pause(); time = DURATION; } else { seek(0); prev = -1; } }
+      }
+      render(toScene(time));
+      $('scrubber').value = time; $('timeLabel').textContent = `${time.toFixed(2)}s / ${DURATION}s`;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    $('playBtn').onclick = () => { initAudio(); playing = !playing; $('playBtn').textContent = playing ? 'Pause' : 'Play'; seek(time); };
+    $('restartBtn').onclick = () => { initAudio(); playing = true; $('playBtn').textContent = 'Pause'; seek(0); prev = -1; };
+    $('scrubber').oninput = (e) => seek(Number(e.target.value));
+    comp.onclick = () => { initAudio(); seek(time); };
+    $('recordBtn').onclick = () => {
+      if (recorder) return;
+      initAudio(); playing = true; seek(0); prev = -1;
+      const stream = new MediaStream([...comp.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      const mime = recMime(true), name = 'api-gambut-3d.' + REC_EXT, chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      prog = startRecordProgress({ anchor: $('statusBox'), duration: DURATION, fileName: name, getTime: () => time });
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.onstop = () => {
+        prog.finishing();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = name; a.click();
+        prog.done();
+      };
+      recorder.start(250);
+    };
+  </script>
+</body>
+</html>
