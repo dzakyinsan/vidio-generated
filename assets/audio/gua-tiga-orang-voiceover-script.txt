@@ -1,0 +1,17 @@
+SCRIPT VOICEOVER - TIGA ORANG TERJEBAK DI GUA
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasilnya di assets/audio/ lalu beri tahu nama filenya.
+
+--- SIAP PASTE ---
+Hujan deras di gunung. Tiga pendaki berlari berteduh ke dalam sebuah gua. <break time="0.5s" />
+Tiba-tiba sebuah batu besar jatuh dan menutup mulut gua. Mereka terjebak dalam gelap. <break time="0.9s" />
+Mereka berkata, tidak ada yang bisa menyelamatkan kita, kecuali berdoa kepada Allah dengan amal-amal baik kita. <break time="0.9s" />
+Yang pertama berdoa, "Ya Allah, aku punya dua orang tua yang sudah renta. Aku tidak pernah mendahulukan siapa pun sebelum mereka minum susu." <break time="0.5s" />
+Suatu malam dia pulang terlambat. Orang tuanya sudah tidur. Dia berdiri semalaman memegang gelas susu, sementara anak-anaknya menangis kelaparan, sampai fajar. <break time="0.5s" />
+Dia berdoa, "Ya Allah, jika aku lakukan itu karena mengharap wajah-Mu, bukakanlah." Batu pun bergeser sedikit. <break time="0.5s" />
+Yang kedua berdoa. Dia pernah punya kesempatan berbuat dosa. Tapi ketika diingatkan agar takut kepada Allah, dia mundur dan pergi. <break time="0.9s" />
+Dia berdoa, "Ya Allah, jika itu karena takut kepada-Mu, bukakanlah lagi." Batu bergeser lagi. <break time="0.5s" />
+Yang ketiga berdoa. Dia pernah mengupah seorang pekerja. Pekerja itu pergi tanpa mengambil upahnya. Dia mengelola upah itu hingga berkembang menjadi kebun dan ternak. <break time="0.5s" />
+Bertahun-tahun kemudian pekerja itu datang menagih. Dia berkata, "Semua yang kamu lihat ini milikmu." Dia memberikan semuanya. <break time="0.9s" />
+Dia berdoa, "Ya Allah, jika itu karena mengharap wajah-Mu, bukakanlah." Batu pun bergeser penuh. <break time="0.5s" />
+Cahaya masuk. Mereka keluar dari gua dengan selamat. <break time="0.9s" />
+Amal yang kita sembunyikan hari ini, bisa jadi penolong di hari tersulit.

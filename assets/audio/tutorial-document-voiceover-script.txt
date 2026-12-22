@@ -1,0 +1,17 @@
+SCRIPT VOICEOVER - TUTORIAL UPLOAD DOKUMEN (target sekitar 68 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/tutorial-document-voiceover.mp3
+
+--- SIAP PASTE ---
+Berikut cara mengunggah dokumen baru. <break time="0.5s" />
+Pertama, buka fitur Documents. Di sini tampil daftar dokumen. <break time="0.5s" />
+Kedua, klik tombol Upload Document di pojok kanan atas. <break time="0.5s" />
+Ketiga, pada jendela Upload Attachment, buka Doc. Classification. <break time="0.5s" />
+Pilih ADMEDIKA INTEGRATION. <break time="0.5s" />
+Keempat, klik Browse. Format yang diizinkan: PDF, PNG, JPEG, dan JPG. <break time="0.5s" />
+Pilih file Seemedik Portal PDF, lalu klik Open. <break time="0.5s" />
+Kelima, klik Add to List. File masuk daftar dengan status Waiting to upload. <break time="0.5s" />
+Keenam, klik Upload, lalu klik Confirm. <break time="0.5s" />
+Tunggu sampai statusnya berubah menjadi Success. <break time="0.5s" />
+Terakhir, tutup jendela upload. <break time="0.5s" />
+Dokumen baru kini muncul di daftar, dengan status Not Published. <break time="0.5s" />
+Selesai! Dokumenmu berhasil diunggah.

@@ -1,0 +1,21 @@
+SCRIPT VOICEOVER - RAJIN SALAT, TAPI LIDAHNYA... (durasi suara terpasang: 82,3 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/rajin-solat-voiceover.mp3
+
+--- SIAP PASTE ---
+Lima menit yang lalu, Bu Tini menangis saat berdoa. <break time="0.4s" />
+Baru tiga langkah keluar dari masjid, dia berbisik, "Eh, udah tahu belum? Anaknya Bu Siti itu..." <break time="0.6s" />
+Subuhnya di masjid. Paginya, gosip di tukang sayur. <break time="0.4s" />
+Senin dia puasa. Sorenya, nyindir orang di status WA. <break time="0.4s" />
+Dia rajin sedekah. Tapi selalu bilang, "Saya mah bisa sedekah. Nggak kayak sebelah." <break time="0.6s" />
+Sementara itu, gorengan Bu Siti tidak laku lagi. Semua percaya gosip, katanya dia pakai minyak bekas. <break time="0.5s" />
+Malam itu anaknya bertanya, "Bu, kenapa teman-teman nggak boleh main sama aku lagi?" <break time="0.8s" />
+Bu Siti cuma tersenyum. Dia baru menangis, setelah anaknya tertidur. <break time="0.8s" />
+Di pengajian berikutnya, Bu Tini duduk paling depan. Lalu ustazah bercerita. <break time="0.5s" />
+Rasulullah pernah ditanya tentang seorang wanita yang rajin salat malam, rajin puasa, rajin sedekah. Tapi dia menyakiti tetangganya dengan lisannya. <break time="0.6s" />
+Beliau menjawab, tidak ada kebaikan padanya. Dia termasuk penghuni neraka. <break time="1.2s" />
+Senyum Bu Tini hilang. <break time="0.8s" />
+Besok paginya, dia berdiri lama di depan lapak Bu Siti. <break time="0.5s" />
+"Bu, gorengannya saya borong semua. Dan... maafin saya." <break time="0.8s" />
+Bu Siti tersenyum. "Saya udah maafin dari kemarin, Bu." <break time="1s" />
+Mungkin yang perlu kita jaga bukan cuma salat kita. <break time="0.5s" />
+Tapi juga, apa yang kita ucapkan setelah salam.

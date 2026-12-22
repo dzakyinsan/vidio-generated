@@ -1,0 +1,22 @@
+SCRIPT VOICEOVER - JANGAN MARAH
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasilnya di assets/audio/ lalu beri tahu nama filenya.
+
+--- SIAP PASTE ---
+Jam tujuh empat puluh lima. Alarm Omar tidak bunyi. Hari ini ada rapat penting. <break time="0.5s" />
+Dia ngebut naik motor. Tapi jalan raya macet total. <break time="0.5s" />
+Lalu satu motor mogok, persis di depannya. <break time="0.5s" />
+Omar membunyikan klakson, lagi dan lagi. Mukanya makin merah. <break time="0.5s" />
+"WOY! MINGGIR! Kalau mogok jangan di tengah jalan!" <break time="0.9s" />
+Pemilik motor itu menoleh pelan. Afkar, dan di boncengannya, istrinya yang hamil besar, menahan sakit. <break time="0.5s" />
+"Maaf, Mas. Istri saya mau melahirkan, dan motornya mati di sini." <break time="0.5s" />
+Klakson di sekitar mereka berhenti. Omar diam. Helmnya masih tergeletak di aspal. <break time="0.9s" />
+Dia memungut helmnya, lalu berkata, "Naik, Mas. Saya antar." <break time="0.5s" />
+Mereka tiba di klinik bidan jam sembilan lewat sepuluh. Rapat Omar sudah dimulai. <break time="0.5s" />
+Ponselnya penuh panggilan tak terjawab. Tapi dia justru duduk dengan tenang. <break time="0.9s" />
+Seorang laki-laki pernah meminta wasiat kepada Rasulullah. <break time="0.9s" />
+Beliau menjawab, "Janganlah engkau marah!" <break time="0.5s" />
+Orang itu mengulang permintaannya berkali-kali. Jawabannya tetap sama. <break time="0.5s" />
+Dan beliau bersabda, "Orang kuat bukanlah yang pandai bergulat. Orang kuat adalah yang mampu menguasai dirinya ketika marah." <break time="0.9s" />
+Di kantor, Omar masuk terlambat. Bosnya menatap. Omar tidak membela diri, hanya tersenyum tenang. <break time="0.9s" />
+Seminggu kemudian, sebuah kartu ucapan dan foto bayi tiba di meja Omar. <break time="0.5s" />
+Marahmu cuma lima menit. Tapi tangis orang lain bisa membekas sepanjang hari.

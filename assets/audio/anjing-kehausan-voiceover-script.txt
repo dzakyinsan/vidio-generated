@@ -1,0 +1,20 @@
+SCRIPT VOICEOVER - SEEKOR ANJING YANG KEHAUSAN
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasilnya di assets/audio/ lalu beri tahu nama filenya.
+
+--- SIAP PASTE ---
+Malam itu, Omar merasa dosanya terlalu banyak. Dia berpikir, Allah tidak mungkin mengampuninya. <break time="0.9s" />
+Lalu dia teringat sebuah kisah dari zaman Bani Israil. <break time="0.9s" />
+Siang yang terik. Di tepi sebuah sumur, seekor anjing berputar-putar, lidahnya menjulur, hampir mati kehausan. <break time="0.5s" />
+Lewat seorang wanita yang dikenal berdosa besar. Orang-orang menjauh darinya. <break time="0.5s" />
+Tapi dia berhenti, dan melihat anjing itu. <break time="0.5s" />
+Tidak ada timba. Maka dia melepas sepatunya, turun ke sumur, dan mengisinya dengan air. <break time="0.5s" />
+Lalu dia naik, sambil menggigit sepatu itu. <break time="0.5s" />
+Anjing itu minum dengan lahap. Ekornya bergoyang. <break time="0.5s" />
+Rasulullah bersabda, Allah mengampuni dosa wanita itu karena perbuatannya. <break time="0.9s" />
+Omar tertegun. Siang berikutnya, di parkiran yang panas, dia melihat seekor anjing kehausan. <break time="0.5s" />
+Dia membeli sebotol air, lalu menuangkannya ke sebuah wadah. <break time="0.5s" />
+Anjing itu minum sampai puas. Omar tersenyum lega. <break time="0.9s" />
+Para sahabat bertanya, "Apakah kami mendapat pahala dalam berbuat baik kepada hewan?" <break time="0.5s" />
+Beliau menjawab, "Pada setiap makhluk hidup yang berhati basah, ada pahala." <break time="0.9s" />
+Jangan remehkan kebaikan kecil. <break time="0.9s" />
+Bisa jadi, itulah kebaikan yang Allah syukuri.

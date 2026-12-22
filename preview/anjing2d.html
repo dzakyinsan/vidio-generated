@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Seekor Anjing yang Kehausan</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; gap: 28px; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
+    .stage canvas { height: 94vh; aspect-ratio: 9 / 16; border-radius: 16px; background: #000; }
+    .panel { width: 320px; display: flex; flex-direction: column; gap: 12px; background: #0f172a; border: 1px solid #1e293b; border-radius: 14px; padding: 18px; }
+    h1 { font-size: 18px; } .meta { font-size: 12px; color: #94a3b8; }
+    .controls { display: flex; gap: 8px; }
+    select, button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 9px 12px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .controls button { flex: 1; } button.export { background: #16a34a; }
+    input[type=range] { width: 100%; accent-color: #ef4444; }
+    .status-box { font-size: 12px; background: #0b1120; border-radius: 8px; padding: 9px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="stage"><canvas id="c" width="1080" height="1920"></canvas></div>
+  <div class="panel">
+    <h1>Seekor Anjing yang Kehausan</h1>
+    <p class="meta">Cerita islami, ilustrasi 2D. Pemeran: Omar dan tokoh kisah Bani Israil.</p>
+    <div class="controls"><button id="playBtn">Pause</button><button id="restartBtn">Restart</button></div>
+    <input id="scrubber" type="range" min="0" max="73.5" step="0.01" value="0" />
+    <div class="meta" id="timeLabel"></div>
+    <button id="recordBtn" class="export">Rekam & Download Video</button>
+    <div class="status-box" id="statusBox">Voiceover: assets/audio/seekor-anjing.mp3</div>
+    <select onchange="if (this.value) location.href = this.value;">
+      <option value="/preview/marah3d.html">🕌 3D Jangan Marah</option>
+      <option value="/preview/anjing2d.html" selected>🕌 2D Seekor Anjing yang Kehausan</option>
+      <option value="/preview/kucing2d.html">🕌 2D Seekor Kucing yang Dikurung</option>
+      <option value="/preview/gua2d.html">🕌 2D Tiga Orang Terjebak di Gua</option>
+      <option value="/preview/marah2d.html">🕌 2D Jangan Marah</option>
+      <option value="/preview/ghibah2d.html">🕌 2D Tapi Kan Emang Bener Dia Gitu</option>
+      <option value="/preview/enak2d.html">🕌 2D Kok Hidup Dia Enak Terus?</option>
+      <option value="/preview/bangkrut2d.html">🕌 2D Orang yang Bangkrut di Akhirat</option>
+      <option value="/preview/lisan2d.html">🕌 2D Rajin Salat, Tapi Lidahnya</option>
+      <option value="/preview/gambut3d.html">🔥 3D Api Gambut</option>
+      <option value="/preview/minumes3d.html">🧊 3D Mitos Minum Es</option>
+      <option value="/preview/keringat3d.html">💧 3D Mitos Keringat</option>
+      <option value="/preview/sprain3d.html">🦶 3D Keseleo</option>
+      <option value="/preview/heatstroke3d.html">🥵 3D Heat Stroke</option>
+      <option value="/preview/extension3d.html">🔌 3D Kabel Ekstensi</option>
+      <option value="/preview/fire3d.html">🔥 3D Kebakaran Wajan</option>
+      <option value="/preview/ev3d.html">🚗 3D Mobil Listrik</option>
+      <option value="/preview/tile3d.html">🏠 3D Lantai Popping</option>
+      <option value="/preview/road3d.html">🛣️ 3D Jalan Berlubang</option>
+    </select>
+  </div>
+  <script type="module" src="/preview/anjing2d.js"></script>
+</body>
+</html>

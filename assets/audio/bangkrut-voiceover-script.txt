@@ -1,0 +1,22 @@
+SCRIPT VOICEOVER - ORANG YANG BANGKRUT DI AKHIRAT (durasi suara terpasang: 89,1 detik)
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasil ke: assets/audio/bangkrut-voiceover.mp3
+
+--- SIAP PASTE ---
+Bayangkan, kamu mengumpulkan pahala selama empat puluh tahun. <break time="0.5s" />
+Lalu semuanya habis, dalam satu hari. <break time="0.9s" />
+Bu Haji Ratna rajin tahajud. Umrah tiga kali. Kurban sapi tiap tahun. <break time="0.5s" />
+Dia tersenyum, "Alhamdulillah. Kayaknya surga saya udah aman." <break time="0.5s" />
+Tapi di rumah, dia membentak Mbak Yuni, pembantunya. "Dasar bodoh!" <break time="0.5s" />
+Saat cincinnya hilang, dia menuduh Yuni mencuri, di depan semua tamu. <break time="0.5s" />
+Gaji Yuni dipotong dua bulan. <break time="0.5s" />
+Seminggu kemudian, cincin itu ketemu. Di tasnya sendiri. <break time="0.5s" />
+Bu Haji diam saja. Dan Yuni pulang kampung sebagai pencuri. <break time="0.9s" />
+Rasulullah bertanya kepada para sahabat, "Tahukah kalian, siapa orang yang bangkrut?" <break time="0.5s" />
+Dia yang datang di hari kiamat membawa salat, puasa, dan zakat. Tapi pernah mencaci, menuduh, dan memakan harta orang lain. <break time="0.5s" />
+Maka pahalanya diberikan, satu per satu, kepada orang yang dia zalimi. <break time="0.5s" />
+Jika pahalanya habis sebelum semuanya lunas, dosa mereka dipikulkan kepadanya. Lalu dia dilemparkan ke neraka. <break time="0.9s" />
+"Tapi... saya kan rajin ibadah..." <break time="0.9s" />
+Bu Haji terbangun di atas sajadah. Ternyata, masih Subuh. <break time="0.5s" />
+Dengan tangan gemetar, dia menelepon. "Halo, Yun... Ibu mau minta maaf." <break time="0.5s" />
+Selagi masih bisa minta maaf, mintalah. <break time="0.5s" />
+Karena di sana, kita tidak bisa membayar dengan uang.

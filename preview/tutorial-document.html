@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Tutorial Upload Dokumen</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; align-items: center; padding: 16px; }
+    canvas { width: min(100%, 1280px); aspect-ratio: 16 / 9; border-radius: 12px; background: #000; }
+    .panel { width: min(100%, 1280px); display: flex; flex-direction: column; gap: 10px; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 14px; }
+    .controls { display: flex; gap: 8px; }
+    button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+    button.export { background: #16a34a; margin-left: auto; }
+    input[type=range] { width: 100%; accent-color: #2563eb; }
+    .meta, .status-box { font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1920" height="1080"></canvas>
+  <div class="panel">
+    <input id="scrubber" type="range" min="0" max="68" step="0.01" value="0" />
+    <div class="controls"><button id="playBtn">Pause</button><button id="restartBtn">Restart</button><span class="meta" id="timeLabel"></span><button id="recordBtn" class="export">Rekam & Download Video</button></div>
+    <div class="status-box" id="statusBox">Voiceover belum ada: assets/audio/tutorial-document-voiceover.mp3</div>
+  </div>
+
+  <script type="module">
+    import { drawRoundedRect } from '/src/engine/shapes.js';
+    import { clamp, easeInOutCubic, lerp, progress } from '/src/engine/math.js';
+    import { startRecordProgress, recMime, REC_EXT } from '/src/engine/recordProgress.js';
+
+    const $ = (id) => document.getElementById(id);
+    const W = 1920, H = 1080, DURATION = 68;
+    const BLUE = '#16498a', ACCENT = '#f59e0b';
+    const canvas = $('c'), ctx = canvas.getContext('2d');
+    const fade = (t, a, b, c, d) => progress(t, a, b) * (1 - progress(t, c, d));
+
+    const imgs = {};
+    await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => new Promise((ok, no) => { const i = new Image(); i.onload = ok; i.onerror = no; i.src = `/assets/tutorial/s${n}.png`; imgs[n] = i; })));
+
+    // layar terakhir disusun dari screenshot daftar awal + satu baris dokumen baru
+    const NEW_Y = 296, ROW = 39;
+    const result = document.createElement('canvas'); result.width = 1919; result.height = 981;
+    {
+      const g = result.getContext('2d'), s = imgs[1];
+      g.fillStyle = '#f8f8f8'; g.fillRect(0, 0, 1919, 981);
+      g.drawImage(s, 0, 0);
+      g.drawImage(s, 0, NEW_Y, 1919, 942 - NEW_Y, 0, NEW_Y + ROW, 1919, 942 - NEW_Y);
+      g.drawImage(s, 0, 257, 1919, ROW, 0, NEW_Y, 1919, ROW);
+      g.fillStyle = '#fff'; g.fillRect(150, NEW_Y, 1040, ROW - 1);
+      g.fillStyle = '#6e6b7b'; g.font = '16px system-ui'; g.letterSpacing = '0.8px';
+      g.fillText('ADMEDIKA INTEGRATION', 180, NEW_Y + 25); g.fillText('Seemedik Portal.pdf', 475, NEW_Y + 25); g.fillText('-', 841, NEW_Y + 25);
+    }
+    const SHOTS = [[0, 1], [14, 2], [19.2, 3], [23.4, 4], [29.4, 5], [34.6, 6], [41, 7], [47, 8], [50.6, 9], [57, 'new']];
+
+    // kursor: [waktu, x, y] dalam koordinat screenshot
+    const CUR = [[0, 960, 620], [5, 960, 620], [7, 400, 200], [9.5, 500, 260], [13, 1758, 141], [15.5, 1758, 141], [18.4, 700, 181], [19.8, 700, 181], [22.6, 512, 314], [24.5, 520, 320], [28.6, 1466, 177],
+      [30, 1466, 177], [32, 228, 215], [32.8, 228, 215], [34, 778, 645], [36, 778, 645], [39.9, 1452, 255], [43, 1452, 255], [46, 1308, 299], [48, 1308, 299], [49.8, 1048, 193],
+      [52, 1048, 193], [56, 1523, 83], [58, 1523, 83], [60, 760, 420], [68, 760, 420]];
+    const CLICKS = [13.8, 19, 23.1, 29.1, 32.4, 34.3, 40.7, 46.7, 50.3, 56.7];
+    // kamera: [waktu, pusatX, pusatY, zoom]
+    const FULL = [959.5, 472, 1];
+    const CAM = [[0, ...FULL], [4, ...FULL], [5.5, 520, 200, 1.7], [8.4, 520, 200, 1.7], [10, ...FULL], [11, ...FULL], [12.6, 1500, 250, 1.7], [14, 1500, 250, 1.7], [15.6, 960, 300, 1.45],
+      [28, 960, 300, 1.45], [29.4, 960, 300, 1.45], [30.4, 520, 420, 1.35], [34.6, 520, 420, 1.35], [35.8, 960, 300, 1.45], [40.9, 960, 300, 1.45], [42.4, 960, 380, 1.35],
+      [47, 960, 380, 1.35], [48, 960, 300, 1.6], [50.4, 960, 300, 1.6], [51.6, 960, 360, 1.4], [56.8, 960, 360, 1.4], [58.2, ...FULL], [59.5, ...FULL], [61, 760, 330, 1.55], [64, 760, 330, 1.55], [65.5, ...FULL], [68, ...FULL]];
+    // sorotan: [mulai, selesai, x, y, w, h]
+    const MARKS = [[5.2, 9, 124, 20, 130, 40], [11.4, 14, 1668, 120, 182, 41], [16, 19.2, 400, 159, 541, 43], [20.2, 23.4, 398, 294, 532, 40], [26, 29.4, 1423, 161, 94, 38],
+      [30.6, 33, 178, 150, 102, 118], [33.1, 34.6, 742, 633, 88, 25], [38, 41, 1390, 233, 127, 40], [41.6, 44, 382, 374, 1150, 62], [44.2, 47, 1259, 280, 97, 39],
+      [48.2, 50.6, 989, 175, 122, 39], [52, 55, 1238, 392, 76, 25], [55.2, 57, 1501, 62, 44, 43], [59.8, 66, 150, NEW_Y, 1720, 39]];
+    const STEPS = [
+      [3.6, 'Buka menu Documents', 'Daftar semua dokumen tampil di halaman ini'],
+      [9.6, 'Klik Upload Document', 'Tombol biru di pojok kanan atas'],
+      [15.2, 'Pilih Doc. Classification', 'Pilih ADMEDIKA INTEGRATION'],
+      [25, 'Pilih File', 'Klik Browse, pilih Seemedik Portal.pdf, lalu Open'],
+      [36.2, 'Klik Add to List', 'File masuk ke antrean upload'],
+      [44, 'Klik Upload, lalu Confirm', 'Tunggu sampai status menjadi Success'],
+      [55, 'Dokumen Bertambah di Daftar', 'Tutup jendela upload untuk melihatnya'],
+    ];
+    const SUBS = [
+      [0.3, 3.4, 'Berikut cara mengunggah dokumen baru.'],
+      [3.8, 9.2, 'Pertama, buka fitur Documents. Di sini tampil daftar dokumen.'],
+      [9.8, 15, 'Kedua, klik tombol Upload Document di pojok kanan atas.'],
+      [15.4, 19.8, 'Ketiga, pada jendela Upload Attachment, buka Doc. Classification.'],
+      [20.2, 24.8, 'Pilih ADMEDIKA INTEGRATION.'],
+      [25.2, 30, 'Keempat, klik Browse. Format yang diizinkan: PDF, PNG, JPEG, dan JPG.'],
+      [30.4, 35.8, 'Pilih file Seemedik Portal PDF, lalu klik Open.'],
+      [36.4, 43.6, 'Kelima, klik Add to List. File masuk daftar dengan status Waiting to upload.'],
+      [44.2, 50.2, 'Keenam, klik Upload, lalu klik Confirm.'],
+      [50.8, 54.8, 'Tunggu sampai statusnya berubah menjadi Success.'],
+      [55.2, 59.6, 'Terakhir, tutup jendela upload.'],
+      [60, 64.8, 'Dokumen baru kini muncul di daftar, dengan status Not Published.'],
+      [65.2, 67.8, 'Selesai! Dokumenmu berhasil diunggah.'],
+    ];
+
+    const BOX = { x: 80, y: 128, w: 1760, h: 836 };
+    function track(list, t) {
+      let i = 0; while (i < list.length - 2 && t >= list[i + 1][0]) i++;
+      const a = list[i], b = list[i + 1], k = easeInOutCubic(clamp((t - a[0]) / (b[0] - a[0] || 1), 0, 1));
+      return a.slice(1).map((v, j) => lerp(v, b[j + 1], k));
+    }
+    function view(t) {
+      const [cx, cy, z] = track(CAM, t), s = (BOX.w / 1919) * z;
+      const hw = BOX.w / 2 / s, hh = BOX.h / 2 / s;
+      return { s, cx: clamp(cx, hw, Math.max(hw, 1919 - hw)), cy: clamp(cy, hh, Math.max(hh, 944 - hh)) };
+    }
+    function drawShot(key, alpha) {
+      const img = key === 'new' ? result : imgs[key];
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = key === 1 || key === 'new' ? '#f8f8f8' : '#929497'; ctx.fillRect(0, 0, 1919, 1040);
+      ctx.drawImage(img, 0, 0); ctx.globalAlpha = 1;
+    }
+    function cursor(x, y, press) {
+      ctx.save(); ctx.translate(x, y); ctx.scale(1.7 - press * 0.25, 1.7 - press * 0.25);
+      ctx.beginPath(); [[0, 0], [0, 24], [6, 18.5], [10, 28], [14.5, 26], [10.5, 17], [18, 17]].forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 8; ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.strokeStyle = '#111827'; ctx.stroke();
+      ctx.restore();
+    }
+    function render(t) {
+      const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0b1f3d'); bg.addColorStop(1, '#16498a');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const v = view(t);
+      ctx.save(); drawRoundedRect(ctx, BOX.x, BOX.y, BOX.w, BOX.h, 18); ctx.clip();
+      ctx.translate(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2); ctx.scale(v.s, v.s); ctx.translate(-v.cx, -v.cy);
+      let i = 0; while (i < SHOTS.length - 1 && t >= SHOTS[i + 1][0]) i++;
+      const k = i ? progress(t, SHOTS[i][0], SHOTS[i][0] + 0.25) : 1;
+      if (k < 1) drawShot(SHOTS[i - 1][1], 1);
+      drawShot(SHOTS[i][1], k);
+      MARKS.forEach(([a, b, x, y, w, h]) => {
+        const m = fade(t, a, a + 0.3, b - 0.25, b); if (m <= 0) return;
+        const p = 5 + Math.sin(t * 6) * 2.5;
+        ctx.globalAlpha = m; ctx.strokeStyle = ACCENT; ctx.lineWidth = 4; ctx.shadowColor = ACCENT; ctx.shadowBlur = 18;
+        drawRoundedRect(ctx, x - p, y - p, w + p * 2, h + p * 2, 10); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+      });
+      const [mx, my] = track(CUR, t);
+      let press = 0;
+      CLICKS.forEach((c) => {
+        const u = (t - c) / 0.55; if (u < 0 || u > 1) return;
+        press = Math.max(press, 1 - u * 2);
+        ctx.strokeStyle = `rgba(245,158,11,${1 - u})`; ctx.lineWidth = 6 * (1 - u) + 1; ctx.beginPath(); ctx.arc(mx, my, 8 + u * 46, 0, 7); ctx.stroke();
+      });
+      if (t > 3.5 && t < 65) cursor(mx, my, Math.max(0, press));
+      ctx.restore();
+
+      // judul langkah
+      ctx.textBaseline = 'middle';
+      let n = -1; STEPS.forEach((s, j) => { if (t >= s[0]) n = j; });
+      if (n >= 0 && t < 65) {
+        const a = progress(t, STEPS[n][0], STEPS[n][0] + 0.35);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(120, 66, 36, 0, 7); ctx.fill();
+        ctx.fillStyle = '#111827'; ctx.font = '900 38px system-ui'; ctx.textAlign = 'center'; ctx.fillText(String(n + 1), 120, 68);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 40px system-ui'; ctx.fillText(STEPS[n][1], 182, 48);
+        ctx.fillStyle = '#bfdbfe'; ctx.font = '500 27px system-ui'; ctx.fillText(STEPS[n][2], 182, 93);
+        ctx.globalAlpha = 1;
+        STEPS.forEach((_, j) => { ctx.fillStyle = j <= n ? ACCENT : 'rgba(255,255,255,0.25)'; drawRoundedRect(ctx, 1492 + j * 50, 60, 40, 12, 6); ctx.fill(); });
+      } else if (t < 3.6) { ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '800 40px system-ui'; ctx.fillText('Tutorial Upload Dokumen', 80, 66); }
+
+      const sub = SUBS.find((s) => t >= s[0] && t < s[1]);
+      if (sub) {
+        ctx.font = '600 36px system-ui'; ctx.textAlign = 'center';
+        const w = Math.min(1760, ctx.measureText(sub[2]).width + 70);
+        ctx.fillStyle = 'rgba(2,6,23,0.88)'; drawRoundedRect(ctx, 960 - w / 2, 986, w, 70, 16); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.fillText(sub[2], 960, 1022, 1690);
+      }
+
+      const intro = 1 - progress(t, 3, 3.6), outro = progress(t, 65.2, 65.8);
+      const cover = Math.max(intro, outro);
+      if (cover > 0) {
+        ctx.globalAlpha = cover * 0.93; ctx.fillStyle = '#0b1f3d'; ctx.fillRect(0, 0, W, 970); ctx.globalAlpha = cover;
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 92px system-ui';
+        ctx.fillText(intro > outro ? 'Cara Upload Dokumen' : '✅ Upload Berhasil!', 960, 450);
+        ctx.fillStyle = '#bfdbfe'; ctx.font = '500 40px system-ui';
+        ctx.fillText(intro > outro ? 'Tutorial fitur Documents, langkah demi langkah' : 'Dokumen sudah tersimpan di daftar Documents', 960, 560);
+        ctx.fillStyle = ACCENT; drawRoundedRect(ctx, 860, 625, 200, 10, 5); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // ---------------- audio ----------------
+    const vo = new Audio('/assets/audio/tutorial-document-voiceover.mp3');
+    let hasVo = false, actx = null, bus, dest;
+    vo.addEventListener('canplaythrough', () => { hasVo = true; $('statusBox').textContent = 'Siap! Voiceover terpasang.'; }, { once: true });
+    function initAudio() {
+      if (actx) { actx.resume(); return; }
+      actx = new AudioContext(); dest = actx.createMediaStreamDestination();
+      bus = actx.createGain(); bus.gain.value = 0.5; bus.connect(actx.destination); bus.connect(dest);
+      const src = actx.createMediaElementSource(vo); src.connect(actx.destination); src.connect(dest);
+    }
+    function tone(freq, dur, vol, to = freq) {
+      const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime;
+      o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(to, at + dur);
+      g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+      o.connect(g).connect(bus); o.start(at); o.stop(at + dur);
+    }
+    const tick1 = () => tone(1500, 0.06, 0.35, 600);
+    const ding = () => { tone(880, 0.25, 0.2); tone(1320, 0.45, 0.14); };
+    const EVENTS = [...CLICKS.map((t) => [t, tick1]), [50.9, ding], [60, ding], [65.4, ding]];
+
+    // ---------------- loop & kontrol ----------------
+    const params = new URLSearchParams(location.search);
+    let time = Number(params.get('t')) || 0, prev = time, playing = !params.has('t'), last = performance.now(), recorder = null, prog = null;
+    const playVo = () => { if (hasVo && time < vo.duration) { vo.currentTime = time; vo.play().catch(() => {}); } };
+    function seek(t) { time = prev = t; if (playing) playVo(); else vo.pause(); }
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (playing) {
+        time = hasVo && !vo.paused && !vo.ended ? vo.currentTime : time + dt;
+        if (actx) EVENTS.forEach(([at, fn]) => { if (at > prev && at <= time) fn(); });
+        prev = time;
+        if (time >= DURATION) { if (recorder) { recorder.stop(); recorder = null; playing = false; vo.pause(); time = DURATION; } else { seek(0); prev = -1; } }
+      }
+      render(time);
+      $('scrubber').value = time; $('timeLabel').textContent = `${time.toFixed(1)}s / ${DURATION}s`;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    $('playBtn').onclick = () => { initAudio(); playing = !playing; $('playBtn').textContent = playing ? 'Pause' : 'Play'; seek(time); };
+    $('restartBtn').onclick = () => { initAudio(); playing = true; $('playBtn').textContent = 'Pause'; seek(0); prev = -1; };
+    $('scrubber').oninput = (e) => seek(Number(e.target.value));
+    $('recordBtn').onclick = () => {
+      if (recorder) return;
+      initAudio(); playing = true; seek(0); prev = -1;
+      const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      const mime = recMime(true), name = 'tutorial-upload-dokumen.' + REC_EXT, chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+      prog = startRecordProgress({ anchor: $('statusBox'), duration: DURATION, fileName: name, getTime: () => time });
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.onstop = () => {
+        prog.finishing();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = name; a.click();
+        prog.done();
+      };
+      recorder.start(250);
+    };
+  </script>
+</body>
+</html>

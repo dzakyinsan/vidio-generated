@@ -1,0 +1,22 @@
+SCRIPT VOICEOVER - KOK HIDUP DIA ENAK TERUS? (durasi suara terpasang: 82,2 detik)
+ElevenLabs Multilingual v2, Speed 1.0. File terpasang: assets/audio/kok-hidup-dia-voiceover.mp3
+
+--- SIAP PASTE ---
+Jam sebelas malam. Dewi masih menatap layar HP-nya. <break time="0.5s" />
+Story Rani lagi. Liburan di Bali. "Kok hidup dia enak terus, ya?" <break time="0.5s" />
+Rani makan di restoran mewah. Dewi makan pakai tempe. <break time="0.5s" />
+Rani naik mobil baru. Dewi dorong motor yang mogok. <break time="0.5s" />
+Rani dapat bunga. Dewi dapat tagihan listrik. <break time="0.5s" />
+Malam itu suaminya pulang, bangga membawa martabak. <break time="0.5s" />
+Anaknya ingin menunjukkan gambar. Dewi tidak menoleh. <break time="0.5s" />
+"Suami orang ngajak ke Bali. Kamu cuma bisa beli martabak." <break time="0.9s" />
+Besoknya, saat mengantar anaknya berobat, Dewi melihat Rani. Sendirian. Menangis. <break time="0.5s" />
+"Enak ya kamu, Wi. Suamimu pulang tiap malam. Kamu punya anak." <break time="0.5s" />
+"Aku nunggu sembilan tahun. Dan hari ini... aku keguguran lagi." <break time="0.9s" />
+Di Bali, ternyata dia sendirian. Di restoran, kursi di depannya kosong. <break time="0.5s" />
+Dan bunga itu... dia beli sendiri. <break time="0.9s" />
+Rasulullah bersabda, "Lihatlah orang yang di bawahmu, dan jangan melihat orang yang di atasmu. Itu lebih pantas, agar kalian tidak meremehkan nikmat Allah." <break time="0.5s" />
+Dewi pulang. Martabak itu masih utuh. Suami dan anaknya ketiduran, menunggunya. <break time="0.5s" />
+Dia membuka gambar anaknya. Mereka bertiga, dengan tulisan: "Rumahku paling enak." <break time="0.9s" />
+Bisa jadi, hidup yang kamu keluhkan hari ini, <break time="0.5s" />
+adalah hidup yang sedang orang lain minta dalam doanya.

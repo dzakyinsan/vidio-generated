@@ -1,0 +1,24 @@
+SCRIPT VOICEOVER - TAPI KAN EMANG BENER DIA GITU (durasi suara terpasang: 87,7 detik)
+ElevenLabs Multilingual v2, Speed 1.0. File terpasang: assets/audio/tapikan-emang-bener-voiceover.mp3
+
+--- SIAP PASTE ---
+Kontrak Sugeng tidak diperpanjang. Semuanya mulai dari satu kalimat. <break time="0.5s" />
+Dua bulan sebelumnya, di pantry, Obing berbisik, <break time="0.5s" />
+"Sugeng tuh tiap jam empat udah ngilang." <break time="0.5s" />
+Di warkop belakang kantor, kalimat itu tumbuh. "Sugeng makan gaji buta." <break time="0.5s" />
+Di grup WA, tumbuh lagi. "Enak ya, kerja setengah hari." <break time="0.5s" />
+Sampai akhirnya, kalimat itu masuk ke ruangan bos. <break time="0.5s" />
+"Saya dengar dari anak-anak, dia memang malas." Dan satu nama dicoret. <break time="0.9s" />
+Yang tidak mereka tahu: ayah Sugeng kena stroke. <break time="0.5s" />
+Dia pulang jam empat, karena jam lima ayahnya harus dimandikan dan disuapi. <break time="0.5s" />
+Dan pekerjaannya, dia selesaikan jam dua pagi, di samping ranjang ayahnya. <break time="0.9s" />
+Di parkiran, Sari bertanya, "Bing, kamu tahu dia dipecat gara-gara omongan siapa?" <break time="0.5s" />
+"Tapi kan emang bener dia pulang jam empat!" <break time="0.9s" />
+Empat belas abad lalu, pertanyaan itu sudah pernah ditanyakan kepada Rasulullah. <break time="0.5s" />
+"Bagaimana jika yang aku katakan itu memang ada pada saudaraku?" <break time="0.5s" />
+Beliau menjawab, "Jika memang ada padanya apa yang engkau katakan, maka engkau telah menggibahnya. <break time="0.5s" />
+Jika tidak ada, maka engkau telah memfitnahnya." <break time="0.9s" />
+Minggu depannya, di pantry yang sama. "Eh Bing, lu tau nggak si Dimas..." <break time="0.5s" />
+Obing diam lama. "...kopinya enak ya, hari ini." <break time="0.9s" />
+Kalau bohong, itu fitnah. Kalau benar, itu ghibah. <break time="0.5s" />
+Dan kamu tidak pernah tahu, kalimatmu akan berhenti di hidup siapa.

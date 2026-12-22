@@ -1,0 +1,17 @@
+SCRIPT VOICEOVER - SEEKOR KUCING YANG DIKURUNG
+ElevenLabs Multilingual v2, Speed 1.0. Simpan hasilnya di assets/audio/ lalu beri tahu nama filenya.
+
+--- SIAP PASTE ---
+Siang itu, Omar lewat di samping sebuah gudang ruko yang tertutup. Tiba-tiba, dia mendengar suara mengeong dari dalam. <break time="0.9s" />
+Dia berhenti. Lalu dia teringat sebuah hadits tentang seekor kucing. <break time="0.9s" />
+Rasulullah bersabda, seorang wanita disiksa karena seekor kucing yang dia kurung. <break time="0.5s" />
+Dia mengunci kucing itu di dalam ruangan. Kucing itu mengeong, memohon untuk dilepaskan. <break time="0.5s" />
+Hari berganti hari. Mangkuknya kosong. Kucing itu semakin lemas. Tapi wanita itu tidak peduli. <break time="0.5s" />
+Dia tidak memberinya makan. Dia tidak memberinya minum. Dan dia tidak melepaskannya, agar bisa mencari serangga di bumi. <break time="0.5s" />
+Kucing itu akhirnya mati, dan wanita itu disiksa karenanya. <break time="0.5s" />
+Omar tersentak. Dia berlari memanggil penjaga ruko. <break time="0.5s" />
+Pintu gudang dibuka. Seekor kucing kurus keluar dengan langkah goyah. <break time="0.9s" />
+Omar membeli makanan dan air. Kucing itu makan dengan lahap. <break time="0.5s" />
+Setelah kenyang, dia mengusapkan kepalanya ke kaki Omar. <break time="0.5s" />
+Hewan kecil pun punya hak atas kita. <break time="0.9s" />
+Jangan sampai karena kelalaian kita, ada yang menderita.
